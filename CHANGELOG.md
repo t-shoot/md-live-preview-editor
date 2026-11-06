@@ -5,6 +5,24 @@
 All notable changes to this extension are documented here.
 This project follows [Semantic Versioning](https://semver.org/).
 
+## [0.6.0] — 2026-11-06
+
+### Added
+
+- Explorer now includes a Markdown Outline view for the active Live Preview tab. It shows heading levels, supports collapsible branches, and follows the cursor through the document.
+
+### Changed
+
+- The outline uses a frameless layout with a subtle rounded highlight for the current heading. Hidden current headings are revealed without taking keyboard focus from the editor.
+- Table cells now start in preview: click once to select, then press `Enter` or click the selected cell again to edit. Arrow keys move between selected cells, but move the text cursor inside a cell while editing. `Tab` and `Shift+Tab` commit and edit the next or previous cell.
+- A new translucent document-and-eye icon appears in the extension listing, with a matching monochrome activity-bar icon.
+
+### Fixed
+
+- Backspace and Delete on a selected, non-editing cell no longer reach the document editor or move its cursor elsewhere.
+- Editing arrows and deletion stay inside the cell at its edges, including empty and wrapped cells. Enter and Escape return to cell selection.
+- Switching cells or tables after an edit restores focus to the current rendered cell and commits the change only once.
+
 ## [0.5.0] — 2026-10-29
 
 ### Added
@@ -349,6 +367,24 @@ callouts and export are still missing.
 
 この拡張機能の主な変更点をまとめています。
 バージョン番号は [セマンティック バージョニング](https://semver.org/lang/ja/) に従っています。
+
+## [0.6.0] — 2026-11-06
+
+### 追加
+
+- エクスプローラーに「Markdown アウトライン」を追加しました。開いているライブプレビューの見出しレベルを表示し、下位の見出しの開閉と本文のカーソル位置への追従に対応しました。
+
+### 変更
+
+- アウトライン全体の枠を外し、現在の見出しを薄い背景と小さな角丸で示すようにしました。対象が隠れているときは、本文から操作先を移さずに開いて表示します。
+- 表のセルは、1回クリックで選択し、Enterか選択済みセルの再クリックで編集を始めます。選択中の矢印キーはセル間の移動、編集中はセル内の文字移動になります。TabとShift+Tabは確定して次・前のセルを編集します。
+- 拡張機能のアイコンを、半透明の「書類＋目」のデザインに変更しました。サイドバーの単色アイコンも同じ形にそろえました。
+
+### 修正
+
+- 編集していないセルでBackspaceやDeleteを押しても、本文が変更されたり、カーソルが別の場所へ飛んだりしないようにしました。
+- 空のセルや折り返したセルでも、編集中の矢印キーと削除操作がセルの外へ出ないようにしました。EnterとEscでセル選択へ戻れます。
+- 編集後に別のセルや別の表へ移るとき、表示し直された正しいセルを選び、変更を重複して確定しないようにしました。
 
 ## [0.5.0] — 2026-10-29
 
