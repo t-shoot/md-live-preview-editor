@@ -159,7 +159,7 @@ test('outline, theme cards, badges and actions use their VS Code theme colors', 
 		});
 		await page.addScriptTag({ content: readFileSync(join(ROOT, `dist/webview-${view}.js`), 'utf8') });
 		if (view === 'outline') {
-			await postToWebview(page, { type: 'update', headings: [{ level: 1, text: 'Heading', line: 0 }] });
+			await postToWebview(page, { type: 'update', documentUri: 'file:///test.md', headings: [{ level: 1, text: 'Heading', line: 1 }], activeHeadingLine: null });
 			const item = page.locator('.mlp-outline-item');
 			await item.hover();
 			await expect(item).toHaveCSS('background-color', 'rgb(212, 198, 229)');

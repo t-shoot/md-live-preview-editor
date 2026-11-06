@@ -1,5 +1,6 @@
 {
   "view.outline": "Outline",
+  "view.explorerOutline": "Markdown Outline",
   "view.styleManager": "CSS Themes",
   "command.openWithLivePreview": "Open with Live Preview",
   "command.openWithSource": "Open Source",

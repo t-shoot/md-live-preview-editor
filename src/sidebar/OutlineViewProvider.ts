@@ -7,6 +7,7 @@ const REFRESH_DEBOUNCE_MS = 150;
 
 export class OutlineViewProvider implements vscode.WebviewViewProvider {
 	static readonly viewType = 'mdLivePreview.outline';
+	static readonly explorerViewType = 'mdLivePreview.explorerOutline';
 
 	private view: vscode.WebviewView | undefined;
 	private refreshTimer: ReturnType<typeof setTimeout> | undefined;
@@ -16,8 +17,13 @@ export class OutlineViewProvider implements vscode.WebviewViewProvider {
 		private readonly editorProvider: MarkdownLivePreviewProvider,
 	) {
 		this.context.subscriptions.push(
+			editorProvider.onDidChangeOutline(() => this.refresh()),
 			vscode.window.tabGroups.onDidChangeTabs(() => this.scheduleRefresh()),
+			vscode.window.tabGroups.onDidChangeTabGroups(() => this.scheduleRefresh()),
 			vscode.workspace.onDidChangeTextDocument(() => this.scheduleRefresh()),
+			new vscode.Disposable(() => {
+				if (this.refreshTimer) clearTimeout(this.refreshTimer);
+			}),
 		);
 	}
 
@@ -32,6 +38,9 @@ export class OutlineViewProvider implements vscode.WebviewViewProvider {
 		};
 		webviewView.webview.html = this.buildHtml(webviewView.webview);
 		webviewView.webview.onDidReceiveMessage((message: OutlineToHostMessage) => this.handleMessage(message));
+		webviewView.onDidChangeVisibility(() => {
+			if (webviewView.visible) this.refresh();
+		});
 		webviewView.onDidDispose(() => {
 			if (this.view === webviewView) {
 				this.view = undefined;
@@ -60,8 +69,8 @@ export class OutlineViewProvider implements vscode.WebviewViewProvider {
 
 	private refresh(): void {
 		if (!this.view) return;
-		const headings = this.editorProvider.getActiveHeadings();
-		const message: HostToOutlineMessage = headings ? { type: 'update', headings } : { type: 'noDocument' };
+		const outline = this.editorProvider.getActiveOutline();
+		const message: HostToOutlineMessage = outline ? { type: 'update', ...outline } : { type: 'noDocument' };
 		void this.view.webview.postMessage(message);
 	}
 

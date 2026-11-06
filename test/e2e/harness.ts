@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 
 /**
  * Stands in for the VS Code host inside the page.
@@ -130,4 +130,10 @@ export async function openSearch(page: Page): Promise<void> {
 	await page.locator('.cm-content').click();
 	await page.keyboard.press('Control+f');
 	await page.waitForSelector('.cm-search');
+}
+
+/** Selecting a preview cell and explicitly entering its editor are distinct actions. */
+export async function editTableCell(cell: Locator): Promise<void> {
+	await cell.click();
+	await cell.press('Enter');
 }

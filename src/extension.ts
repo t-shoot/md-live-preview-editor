@@ -162,6 +162,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 
 	const outlineProvider = new OutlineViewProvider(context, provider);
 	context.subscriptions.push(vscode.window.registerWebviewViewProvider(OutlineViewProvider.viewType, outlineProvider));
+	const explorerOutlineProvider = new OutlineViewProvider(context, provider);
+	context.subscriptions.push(
+		vscode.window.registerWebviewViewProvider(OutlineViewProvider.explorerViewType, explorerOutlineProvider),
+	);
 
 	context.subscriptions.push(
 		vscode.commands.registerCommand('mdLivePreview.openWithLivePreview', async () => {

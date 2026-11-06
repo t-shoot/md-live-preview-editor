@@ -37,7 +37,6 @@ body.vscode-light {
 
 /* Sidebar surfaces share the floating editor controls' material. Each view
    keeps its own layout and existing DOM. */
-.mlp-outline-list,
 .mlp-settings,
 .mlp-card {
 	background: var(--mlp-ui-glass);

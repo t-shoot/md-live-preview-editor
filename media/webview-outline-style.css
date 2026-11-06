@@ -1,45 +1,99 @@
+html { height: 100%; overflow: hidden; }
 body {
 	margin: 0;
-	padding: 10px;
+	padding: 0;
+	height: 100%;
 	font-family: var(--vscode-font-family, sans-serif);
 	font-size: var(--vscode-font-size, 13px);
 	color: var(--vscode-foreground);
 }
-
-.mlp-empty {
-	opacity: 0.7;
-	font-style: italic;
-	margin: 4px 2px;
+#mlp-outline-root {
+	height: 100%;
+	overflow-y: auto;
+	overflow-x: hidden;
+	scrollbar-gutter: stable;
 }
-
-.mlp-outline-list {
-	list-style: none;
-	margin: 0;
-	padding: 6px;
-}
-
+#mlp-outline-root::-webkit-scrollbar { width: 8px; }
+#mlp-outline-root::-webkit-scrollbar-track { background: transparent; }
+#mlp-outline-root::-webkit-scrollbar-thumb { background: var(--vscode-scrollbarSlider-background); }
+#mlp-outline-root::-webkit-scrollbar-thumb:hover { background: var(--vscode-scrollbarSlider-hoverBackground); }
+#mlp-outline-root::-webkit-scrollbar-thumb:active { background: var(--vscode-scrollbarSlider-activeBackground); }
+.mlp-empty { color: var(--vscode-descriptionForeground, var(--vscode-foreground)); margin: 10px 12px; }
+.mlp-outline-list, .mlp-outline-children { list-style: none; margin: 0; padding: 0; }
+.mlp-outline-list { padding: 6px 6px 12px; }
+.mlp-outline-children[hidden] { display: none; }
 .mlp-outline-item {
-	padding: 7px 6px;
-	border-radius: 8px;
-	cursor: pointer;
-	white-space: nowrap;
-	overflow: hidden;
-	text-overflow: ellipsis;
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	min-height: 30px;
+	padding: 0 7px;
+	border-radius: 5px;
 }
-
-.mlp-outline-item:hover,
-.mlp-outline-item:focus {
+.mlp-outline-item:hover {
 	background: var(--vscode-list-hoverBackground, var(--mlp-ui-hover));
 	color: var(--vscode-list-hoverForeground, var(--vscode-foreground));
 }
-.mlp-outline-item:focus-visible {
-	outline: 1px solid var(--vscode-focusBorder, #007fd4);
+/* E's hierarchy, with F's quiet rounded selection instead of the left rail. */
+.mlp-outline-item.mlp-outline-current {
+	background: color-mix(in srgb, var(--vscode-foreground) 10%, transparent);
+	color: var(--vscode-foreground);
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--vscode-foreground) 7%, transparent);
+}
+.mlp-outline-current .mlp-outline-jump { font-weight: 600; }
+.mlp-outline-current .mlp-outline-level-label { color: inherit; }
+.mlp-outline-toggle, .mlp-outline-jump {
+	font: inherit;
+	color: inherit;
+	border: 0;
+	background: transparent;
+	cursor: pointer;
+}
+.mlp-outline-toggle {
+	display: grid;
+	place-items: center;
+	flex: 0 0 14px;
+	width: 14px;
+	height: 24px;
+	padding: 0;
+	color: var(--vscode-descriptionForeground, var(--vscode-foreground));
+}
+.mlp-outline-toggle svg { width: 11px; height: 11px; fill: none; stroke: currentColor; stroke-width: 1.5; }
+.mlp-outline-toggle[aria-expanded="false"] svg { transform: rotate(-90deg); }
+.mlp-outline-toggle-spacer { flex: 0 0 14px; }
+.mlp-outline-jump {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	flex: 1;
+	min-width: 0;
+	padding: 6px 0;
+	text-align: left;
+	line-height: 1.4;
+}
+.mlp-outline-level-label {
+	flex: 0 0 19px;
+	font-family: var(--vscode-editor-font-family, monospace);
+	font-size: 9px;
+	font-weight: 400;
+	color: var(--vscode-descriptionForeground, var(--vscode-foreground));
+}
+.mlp-outline-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mlp-outline-toggle:focus-visible, .mlp-outline-jump:focus-visible {
+	outline: 1px solid var(--vscode-focusBorder, Highlight);
 	outline-offset: -1px;
 }
-
-.mlp-outline-level-1 { padding-left: 6px; font-weight: 600; }
-.mlp-outline-level-2 { padding-left: 18px; }
-.mlp-outline-level-3 { padding-left: 30px; }
-.mlp-outline-level-4 { padding-left: 42px; opacity: 0.9; }
-.mlp-outline-level-5 { padding-left: 54px; opacity: 0.85; }
-.mlp-outline-level-6 { padding-left: 66px; opacity: 0.8; }
+.mlp-outline-level-1 { padding-left: 7px; font-weight: 600; }
+.mlp-outline-level-2 { padding-left: 20px; }
+.mlp-outline-level-3 { padding-left: 33px; }
+.mlp-outline-level-4 { padding-left: 46px; }
+.mlp-outline-level-5 { padding-left: 59px; }
+.mlp-outline-level-6 { padding-left: 72px; }
+body.vscode-high-contrast .mlp-outline-current, body.vscode-high-contrast-light .mlp-outline-current {
+	background: var(--vscode-list-activeSelectionBackground, Highlight);
+	color: var(--vscode-list-activeSelectionForeground, HighlightText);
+	box-shadow: inset 0 0 0 1px var(--vscode-contrastBorder, currentColor);
+}
+@media (forced-colors: active) {
+	.mlp-outline-item.mlp-outline-current { background: Highlight; color: HighlightText; box-shadow: none; }
+}

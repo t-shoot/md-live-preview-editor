@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { mountEditor } from './harness';
+import { editTableCell, mountEditor } from './harness';
 
 const DOC = '# Heading\n\nBefore ![alt](assets/pic.png) after.\n\nPlain paragraph.\n';
 
@@ -108,7 +108,7 @@ test.describe('leaving a table cell', () => {
 		await page.locator('.cm-line').filter({ hasText: 'After the table' }).click();
 
 		const cell = page.locator('[data-mlp-row="1"][data-mlp-col="0"]'); // "Alice"
-		await cell.click();
+		await editTableCell(cell);
 		await expect(cell).toHaveClass(/mlp-table-cell-editing/);
 		await page.keyboard.press('Escape');
 		await expect(cell).not.toHaveClass(/mlp-table-cell-editing/);
@@ -126,7 +126,7 @@ test.describe('leaving a table cell', () => {
 		await page.locator('.cm-line').filter({ hasText: 'After the table' }).click();
 
 		const cell = page.locator('[data-mlp-row="1"][data-mlp-col="0"]'); // "Alice"
-		await cell.click();
+		await editTableCell(cell);
 		await expect(cell).toHaveClass(/mlp-table-cell-editing/);
 		await page.keyboard.press('Enter');
 		await expect(cell).not.toHaveClass(/mlp-table-cell-editing/);
@@ -159,7 +159,7 @@ test.describe('moving between table cells', () => {
 		await page.locator('.cm-line').filter({ hasText: 'After the table' }).click();
 
 		const first = page.locator('[data-mlp-row="1"][data-mlp-col="0"]');
-		await first.click();
+		await editTableCell(first);
 		await expect(first).toHaveClass(/mlp-table-cell-editing/);
 		for (let i = 0; i < 8; i++) {
 			await page.keyboard.press('Tab');
@@ -174,7 +174,7 @@ test.describe('moving between table cells', () => {
 		await page.locator('.cm-line').filter({ hasText: 'After the table' }).click();
 
 		const cell = page.locator('[data-mlp-row="2"][data-mlp-col="1"]'); // 保留
-		await cell.click();
+		await editTableCell(cell);
 		await expect(cell).toHaveClass(/mlp-table-cell-editing/);
 		for (let i = 0; i < 4; i++) {
 			await page.keyboard.press('Shift+Tab');
@@ -189,7 +189,7 @@ test.describe('moving between table cells', () => {
 		await page.locator('.cm-line').filter({ hasText: 'After the table' }).click();
 
 		const first = page.locator('[data-mlp-row="1"][data-mlp-col="0"]');
-		await first.click();
+		await editTableCell(first);
 		await page.keyboard.type('X');
 		await page.keyboard.press('Tab');
 		await expect(page.locator('[data-mlp-row="1"][data-mlp-col="0"]')).toHaveText('AliceX');
@@ -228,14 +228,14 @@ test.describe('clicking a different table cell while one is being edited', () =>
 
 		const cellA = page.locator('[data-mlp-row="1"][data-mlp-col="0"]'); // Alice
 		const cellB = page.locator('[data-mlp-row="2"][data-mlp-col="0"]'); // Bob
-		await cellA.click();
+		await editTableCell(cellA);
 		await expect(cellA).toHaveClass(/mlp-table-cell-editing/);
 
-		// The initial click into the table from a normal document line
-		// legitimately focuses .cm-content first — reset right before the click
-		// actually under test.
+		// Check the transition to another selected cell, then explicit editing.
 		await page.evaluate(() => ((window as unknown as { __sawStray: boolean }).__sawStray = false));
 		await cellB.click();
+		await expect(cellB).not.toHaveClass(/mlp-table-cell-editing/);
+		await cellB.press('Enter');
 		await expect(cellB).toHaveClass(/mlp-table-cell-editing/);
 		await expect(cellA).not.toHaveClass(/mlp-table-cell-editing/);
 
@@ -247,7 +247,7 @@ test.describe('clicking a different table cell while one is being edited', () =>
 		await page.locator('.cm-line').filter({ hasText: 'After' }).click();
 
 		const cellA = page.locator('[data-mlp-row="1"][data-mlp-col="0"]');
-		await cellA.click();
+		await editTableCell(cellA);
 		await expect(cellA).toHaveClass(/mlp-table-cell-editing/);
 		await cellA.click({ position: { x: 5, y: 5 } });
 		await expect(cellA).toHaveClass(/mlp-table-cell-editing/);

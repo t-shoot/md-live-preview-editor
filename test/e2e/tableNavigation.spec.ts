@@ -1,29 +1,31 @@
 import { test, expect } from '@playwright/test';
-import { mountEditor } from './harness';
+import { editTableCell, mountEditor } from './harness';
 
 const TABLE = '| A | B | C |\n| --- | --- | --- |\n| one | two | three |\n| four | five | six |\n';
 
-test('arrow keys move in all directions, save edits once, and stay in the same table', async ({ page }) => {
+test('selection arrows navigate the same table and editing Tab commits each cell once', async ({ page }) => {
 	await mountEditor(page, TABLE + '\nBetween tables.\n\n' + TABLE + '\nAfter.\n');
 	const table = page.locator('.mlp-table').nth(1);
 	const cell = (row: number, col: number) => table.locator(`[data-mlp-row="${row}"][data-mlp-col="${col}"]`);
 	await cell(1, 0).click();
-	await page.keyboard.press('End');
-	await page.keyboard.type(' edited');
 	for (const [key, row, col] of [
 		['ArrowRight', 1, 1], ['ArrowDown', 2, 1], ['ArrowLeft', 2, 0], ['ArrowUp', 1, 0],
 	] as const) {
 		await page.keyboard.press(key);
 		await expect(cell(row, col)).toBeFocused();
-		await expect(cell(row, col)).toHaveClass(/mlp-table-cell-editing/);
+		await expect(cell(row, col)).toHaveClass(/mlp-table-cell-selected/);
+		await expect(cell(row, col)).not.toHaveClass(/mlp-table-cell-editing/);
 	}
+	await page.keyboard.press('Enter');
+	await page.keyboard.press('End');
+	await page.keyboard.type(' edited');
+	await page.keyboard.press('Tab');
 	await expect(cell(1, 0)).toHaveText('one edited');
 	await expect(page.locator('.mlp-table').first()).not.toContainText('edited');
-	await page.keyboard.press('ArrowRight');
 	await expect(cell(1, 1)).toBeFocused();
 	await page.keyboard.type('replacement');
-	await page.keyboard.press('ArrowDown');
-	await expect(cell(2, 1)).toBeFocused();
+	await page.keyboard.press('Tab');
+	await expect(cell(1, 2)).toBeFocused();
 	await expect(cell(1, 1)).toHaveText('replacement');
 	await expect(page.locator('.mlp-table')).toHaveCount(2);
 });
@@ -43,7 +45,7 @@ test('arrows stop at the grid edges without wrapping or leaving the cell', async
 test('Shift arrows select text and composing arrows do not change cells', async ({ page }) => {
 	await mountEditor(page, TABLE + '\nAfter.\n');
 	const cell = page.locator('[data-mlp-row="1"][data-mlp-col="0"]');
-	await cell.click();
+	await editTableCell(cell);
 	await page.keyboard.press('End');
 	await page.keyboard.press('Shift+ArrowLeft');
 	await expect(cell).toBeFocused();

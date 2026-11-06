@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { mountEditor } from './harness';
+import { editTableCell, mountEditor } from './harness';
 
 for (const width of [1920, 1200, 360]) {
 	test(`reading column fits ${width}px and remains editable`, async ({ page }) => {
@@ -27,7 +27,7 @@ for (const width of [1920, 1200, 360]) {
 		}));
 		expect(before.size).toBe('14px');
 		expect(before.padding).toBe('5px');
-		await cell.click();
+		await editTableCell(cell);
 		expect(await cell.evaluate(el => getComputedStyle(el).fontSize)).toBe(before.size);
 		expect((await cell.boundingBox())!.height).toBeCloseTo(before.height, 0);
 		await page.keyboard.press('Escape');

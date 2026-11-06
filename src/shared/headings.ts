@@ -5,6 +5,14 @@ export interface HeadingItem {
 	line: number;
 }
 
+/** The nearest preceding heading owns the cursor's line, including body text. */
+export function headingAtLine(headings: readonly HeadingItem[], line: number): HeadingItem | undefined {
+	for (let i = headings.length - 1; i >= 0; i--) {
+		if (headings[i].line <= line) return headings[i];
+	}
+	return undefined;
+}
+
 /**
  * Extracts ATX headings ("# " through "###### ") from Markdown text, in
  * document order. Line-based (not a full parse), matching the outline's

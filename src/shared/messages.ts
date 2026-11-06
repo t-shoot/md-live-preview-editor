@@ -6,6 +6,12 @@ export interface TextChange {
 	insert: string;
 }
 
+/** Both fields describe the same editor snapshot, including unflushed edits. */
+export interface DocumentOutline {
+	headings: HeadingItem[];
+	activeHeadingLine: number | null;
+}
+
 export interface CodeToken {
 	from: number;
 	to: number;
@@ -37,6 +43,7 @@ export type HostToEditorMessage =
 
 export type EditorToHostMessage =
 	| { type: 'ready' }
+	| ({ type: 'outlineChanged' } & DocumentOutline)
 	| { type: 'edit'; baseVersion: number; changes: TextChange[] }
 	| { type: 'undo' }
 	| { type: 'redo' }
@@ -92,7 +99,7 @@ export type PreviewToHostMessage = { type: 'ready' };
 
 // Outline (heading list) sidebar view.
 export type HostToOutlineMessage =
-	| { type: 'update'; headings: HeadingItem[] }
+	| ({ type: 'update'; documentUri: string } & DocumentOutline)
 	// No Markdown Live Preview panel is currently active (none open, or focus
 	// moved away from any of them).
 	| { type: 'noDocument' };

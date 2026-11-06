@@ -4,6 +4,14 @@ This extension's own source code is licensed under the MIT License (see
 [LICENSE](LICENSE)). The material described here is **not** covered by that
 license and is redistributed under its own terms.
 
+## Extension icon
+
+**Source:** artwork supplied by the maintainer for use as this extension's icon
+on 2026-11-06. The original is retained at `media/icon.png` in the repository.
+`media/icon-128.png` and `media/icon-256.png` are resized copies with the original
+transparency retained. `media/icon.svg` is a project-authored monochrome
+adaptation of its document-and-eye motif for the activity bar.
+
 ## AWS architecture shapes
 
 **What is bundled:** `dist/aws4-shapes.json`, generated at build time from the

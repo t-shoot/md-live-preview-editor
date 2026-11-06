@@ -13,6 +13,7 @@ aidlc-docs/**
 doc/**
 esbuild.js
 scripts/**
+media/icon.png
 vendor/aws4.xml
 tsconfig.json
 package-lock.json

@@ -5,7 +5,7 @@
   "version": "0.5.0",
   "publisher": "t-shoot",
   "license": "MIT",
-  "icon": "media/icon-128.png",
+  "icon": "media/icon-256.png",
   "keywords": [
     "markdown",
     "markdown editor",
@@ -84,6 +84,14 @@
       ]
     },
     "views": {
+      "explorer": [
+        {
+          "id": "mdLivePreview.explorerOutline",
+          "name": "%view.explorerOutline%",
+          "type": "webview",
+          "when": "activeCustomEditorId == mdLivePreview.editor"
+        }
+      ],
       "mdLivePreview": [
         {
           "id": "mdLivePreview.outline",

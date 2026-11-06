@@ -9,6 +9,7 @@ import { DrawioFileWidget } from './drawioWidget';
 import { wrapBlockWidget } from './blockWidgetWrap';
 import { detectFrontmatter, FrontmatterRenderButtonWidget } from './frontmatterWidget';
 import { renderInlineInto, type CellInlineHooks } from './tableCellInline';
+import { keepTableCellCaretInside } from './tableCellCaret';
 import { createCodeModeButton, createCopyCodeButton, createRenderModeButton } from './codeModeButton';
 import { insertRow, insertColumn, renderTableMarkdown, type TableEditModel } from './tableEdit';
 import { t } from '../shared/i18n';
@@ -452,9 +453,14 @@ interface CellRef {
 }
 
 type TableCellCaret = 'all' | 'end';
+type TableCellAction = TableCellCaret | 'select';
 // A commit can replace the entire table. Editing must then belong to the
 // mounted widget, including its key and focusout handlers, not the old one.
-const tableCellEditors = new WeakMap<HTMLElement, (cell: HTMLElement, caret: TableCellCaret) => void>();
+const tableCellEditors = new WeakMap<HTMLElement, {
+	activate(cell: HTMLElement, action: TableCellAction): void;
+	commit(): void;
+}>();
+const tableFocusRequests = new WeakMap<EditorView, object>();
 
 function readCellRef(cell: HTMLElement): CellRef | null {
 	const { mlpRow, mlpCol, mlpFrom, mlpTo, mlpSrc } = cell.dataset;
@@ -487,8 +493,8 @@ export function sanitizeCellInput(text: string): string {
  * Rendered table with directly editable cells, in the style of Obsidian's
  * table editor.
  *
- * Clicking a cell puts the caret in that cell alone; the table stays rendered
- * rather than reverting to its pipe-delimited source, and only the edited cell
+ * A first click selects the rendered cell; Enter or another click edits it.
+ * The table stays rendered, and only the edited cell
  * is written back (over the exact range `renderTableElement` recorded for it).
  * That keeps the rest of the row's text, padding and pipes byte-identical, so
  * an edit can neither reflow the source nor corrupt the table's structure.
@@ -534,6 +540,9 @@ class TableWidget extends WidgetType {
 		// spacing wrapper) because that box is what CodeMirror measures.
 		const wrap = document.createElement('div');
 		wrap.className = 'mlp-table-wrap';
+		// Read-only island: only the active cell becomes an editing host. Native
+		// deletion at a cell boundary can never escape into the document editor.
+		wrap.contentEditable = 'false';
 		wrap.dataset.mlpTableFrom = String(this.tableFrom);
 		// The button is a normal element *before* the table, not an overlay on top
 		// of it: floated over the corner it was easy to miss, and it had to be kept
@@ -545,11 +554,13 @@ class TableWidget extends WidgetType {
 		wrap.appendChild(toolbar);
 		wrap.appendChild(table);
 
-		// The cell currently being edited, if any. Editing is entered lazily on
-		// click rather than by making every cell permanently `contenteditable`,
-		// so a cell shows its *rendered* form until the user actually goes to
-		// change it, and its raw Markdown only while being edited.
+		// Selection and editing are separate. Read-only selection owns focus and
+		// keyboard navigation without opening an invisible document caret.
 		let editing: HTMLElement | null = null;
+		let selected: HTMLElement | null = null;
+		for (const cell of Array.from(table.querySelectorAll<HTMLElement>('.mlp-table-cell'))) {
+			cell.tabIndex = -1;
+		}
 		// The cell most recently clicked or tabbed to, remembered after editing
 		// ends so the code-mode button can put the caret back where the user was.
 		let lastCell: HTMLElement | null = null;
@@ -563,35 +574,23 @@ class TableWidget extends WidgetType {
 		// the first move. `beginEditing` attaches this to whichever cell is live.
 		function onCellKeydown(event: KeyboardEvent): void {
 			if (!editing) return;
+			// Let the browser edit the cell, but never let CodeMirror also handle
+			// its arrows, deletion, IME keys or shortcuts as document operations.
+			event.stopPropagation();
 			if (event.isComposing) return;
+			keepTableCellCaretInside(event, editing);
 			const ref = readCellRef(editing);
 			if (!ref) return;
-			if (!event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey &&
-				['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) {
-				event.preventDefault();
-				event.stopPropagation();
-				// Arrows stop at the grid edges; only Tab wraps to another row.
-				if (event.key === 'ArrowLeft' && ref.col > 0) moveFocus(ref, -1);
-				if (event.key === 'ArrowRight' && ref.col + 1 < columnCount) moveFocus(ref, 1);
-				if (event.key === 'ArrowUp' && ref.row > 0) moveFocus(ref, -columnCount);
-				if (event.key === 'ArrowDown' && ref.row + 1 < rowCount) moveFocus(ref, columnCount);
-				return;
-			}
 			if (event.key === 'Tab') {
 				event.preventDefault();
-				const current = editing;
-				if (!moveFocus(ref, event.shiftKey ? -1 : 1)) commit(current);
+				if (!moveFocus(ref, event.shiftKey ? -1 : 1)) focusCell(ref.row, ref.col, 'select');
 				return;
 			}
 			if (event.key === 'Enter') {
 				// A newline cannot live inside a cell, so Enter means "done".
 				event.preventDefault();
-				commit(editing);
-				// Deliberately not `view.focus()`: that would show a caret blinking
-				// in the document at wherever `commit` parked the selection, which
-				// reads as "editing resumed somewhere else" when nothing was asked
-				// for beyond leaving this cell. Table navigation (Tab, clicking
-				// another cell) already leaves the document unfocused the same way.
+				focusCell(ref.row, ref.col, 'select');
+				// Return focus to the rendered cell, never to the document editor.
 				return;
 			}
 			if (event.key === 'Escape') {
@@ -599,7 +598,7 @@ class TableWidget extends WidgetType {
 				// Restoring the original text makes `commit` see no change, so the
 				// edit is discarded rather than written back.
 				editing.textContent = ref.source;
-				commit(editing);
+				focusCell(ref.row, ref.col, 'select');
 			}
 		}
 
@@ -638,18 +637,6 @@ class TableWidget extends WidgetType {
 				// the raw source text, so it still has to be restored.
 				cell.textContent = '';
 				renderInlineInto(cell, ref.source, cellInlineHooks);
-				// The document caret is still parked at `ref.from` from
-				// `beginEditing` — a position *inside* the table's block-replaced
-				// range. That's harmless while the cell keeps native focus, but
-				// Escape and Enter call `view.focus()` right after committing, which
-				// asks CodeMirror to show a real caret at that position — one with no
-				// coordinates inside a widget, which rendered as a stray caret past
-				// the table's own right edge (the reported bug). A selection-only
-				// dispatch carries no undo-history entry of its own, so relocating it
-				// here — same target `caretPastTable` already sends a real edit's
-				// caret to — is free.
-				const anchor = caretPastTable(view.state, ref.from, 0);
-				if (anchor !== null) view.dispatch({ selection: { anchor } });
 				return ref.to;
 			}
 			// The span was read from the document as it stood when this widget was
@@ -659,13 +646,11 @@ class TableWidget extends WidgetType {
 			// holds the text it was read from is what makes that safe.
 			if (ref.to > view.state.doc.length) return null;
 			if (view.state.sliceDoc(ref.from, ref.to) !== ref.source) return null;
-			// The caret must end up on a line *outside* the table. Any position on a
-			// table line makes `cursorTouchesRange` true, which drops the rendered
-			// widget for raw pipe text — the very mode switch this editor exists to
-			// avoid, and it would fire the instant the edit was saved.
+			// Keep the logical selection attached to the table. It is not a typing
+			// target while a rendered cell owns focus, and committing must not move
+			// it into another paragraph (or back to the start of the document).
 			const changes = { from: ref.from, to: ref.to, insert: next };
-			const anchor = caretPastTable(view.state, ref.from, next.length - (ref.to - ref.from));
-			view.dispatch(anchor === null ? { changes } : { changes, selection: { anchor } });
+			view.dispatch({ changes });
 			// The replacement's own length is what the cell now ends at.
 			return ref.from + next.length;
 		};
@@ -730,7 +715,21 @@ class TableWidget extends WidgetType {
 			}
 		};
 
-		/** Swaps a cell to its raw Markdown and puts the caret in it. */
+		const selectRenderedCell = (cell: HTMLElement): void => {
+			for (const previous of Array.from(view.dom.querySelectorAll<HTMLElement>('.mlp-table-cell-selected'))) {
+				previous.classList.remove('mlp-table-cell-selected');
+				previous.tabIndex = -1;
+			}
+			selected = lastCell = cell;
+			cell.classList.add('mlp-table-cell-selected');
+			cell.tabIndex = 0;
+			cell.focus({ preventScroll: true });
+			window.getSelection?.()?.removeAllRanges();
+			const ref = readCellRef(cell);
+			if (ref && ref.from <= view.state.doc.length) view.dispatch({ selection: { anchor: ref.from } });
+		};
+
+		/** Swaps only the explicitly activated cell to editable Markdown. */
 		const beginEditing = (cell: HTMLElement, caret: TableCellCaret): void => {
 			if (editing === cell) return;
 			if (editing) commit(editing);
@@ -739,17 +738,7 @@ class TableWidget extends WidgetType {
 			// Must run before the cell's text is swapped below, while the columns
 			// still hold their rendered widths.
 			freezeColumnWidths();
-			// Park the document caret on this cell's own line. It is not used for
-			// typing — the contenteditable cell below handles that — but it has to
-			// go *somewhere*, and wherever it was left is a line whose inline markup
-			// then shows its source: clicking a table cell would reveal the `#` on a
-			// heading elsewhere in the document. The table's own line is safe for
-			// this: unlike a heading or bold text, this "図" block does not care
-			// where the caret is at all — it only ever shows raw source when its own
-			// `</>` button was clicked (see `isBlockRevealed` in cmUtils.ts).
-			if (ref.from <= view.state.doc.length) {
-				view.dispatch({ selection: { anchor: ref.from } });
-			}
+			selectRenderedCell(cell);
 			editing = cell;
 			lastCell = cell;
 			// Clear the spent mark: this cell is being edited afresh, and its next
@@ -770,20 +759,38 @@ class TableWidget extends WidgetType {
 			selection.removeAllRanges();
 			selection.addRange(range);
 		};
-		tableCellEditors.set(table, beginEditing);
+		tableCellEditors.set(table, {
+			activate(cell, action) {
+				if (action === 'select') selectRenderedCell(cell);
+				else beginEditing(cell, action);
+			},
+			commit() { if (editing) commit(editing); },
+		});
 
 		const cellAt = (row: number, col: number): HTMLElement | null =>
 			table.querySelector('[data-mlp-row="' + row + '"][data-mlp-col="' + col + '"]');
 
-		const focusCell = (row: number, col: number, caret: TableCellCaret): void => {
-			if (editing === cellAt(row, col)) return;
-			const needsCommit = editing !== null;
-			if (editing) commit(editing);
+		const focusCell = (row: number, col: number, action: TableCellAction): void => {
+			const activeEdit = view.dom.querySelector<HTMLElement>('.mlp-table-cell-editing');
+			if (activeEdit && activeEdit === cellAt(row, col) && action !== 'select') return;
+			const request = {};
+			tableFocusRequests.set(view, request);
+			const needsCommit = activeEdit !== null;
+			const previousLength = view.state.doc.length;
+			const editBeforeTable = activeEdit && (readCellRef(activeEdit)?.from ?? Infinity) < this.tableFrom;
+			const activeTable = activeEdit?.closest<HTMLElement>('table.mlp-table');
+			if (activeTable) tableCellEditors.get(activeTable)?.commit();
+			const tableFrom = this.tableFrom + (editBeforeTable ? view.state.doc.length - previousLength : 0);
 			const finish = (): void => {
-				const scope = view.dom.querySelector<HTMLElement>(`.mlp-table-wrap[data-mlp-table-from="${this.tableFrom}"]`);
+				if (tableFocusRequests.get(view) !== request) return;
+				// An outside click during the rebuild owns focus; an old transition
+				// must not pull the user back from a paragraph, search or another table.
+				const active = view.dom.ownerDocument.activeElement;
+				if (needsCommit && active && active !== activeEdit && active !== view.dom.ownerDocument.body && !wrap.contains(active)) return;
+				const scope = view.dom.querySelector<HTMLElement>(`.mlp-table-wrap[data-mlp-table-from="${tableFrom}"]`);
 				const liveTable = scope?.querySelector<HTMLElement>('table.mlp-table');
 				const cell = liveTable?.querySelector<HTMLElement>(`.mlp-table-cell[data-mlp-row="${row}"][data-mlp-col="${col}"]`);
-				if (liveTable && cell) tableCellEditors.get(liveTable)?.(cell, caret);
+				if (liveTable && cell) tableCellEditors.get(liveTable)?.activate(cell, action);
 			};
 			// Wait for the replacement widget after a commit. Reacquire both the
 			// cell and its editor so the following click also sees the active edit.
@@ -791,8 +798,8 @@ class TableWidget extends WidgetType {
 			else finish();
 		};
 
-		/** Moves editing `delta` cells along in reading order. */
-		const moveFocus = (ref: CellRef, delta: number): boolean => {
+		/** Moves selection or editing `delta` cells along in reading order. */
+		const moveFocus = (ref: CellRef, delta: number, action: TableCellAction = 'all'): boolean => {
 			const width = this.align.length || this.rows[0]?.length || 0;
 			if (!width) return false;
 			const index = ref.row * width + ref.col + delta;
@@ -801,11 +808,45 @@ class TableWidget extends WidgetType {
 			const col = index % width;
 			if (!cellAt(row, col)) return false;
 
-			// Keyboard navigation selects the whole cell; a click places the caret
-			// at the end. Both use the same handoff to the current widget.
-			focusCell(row, col, 'all');
+			// Editing Tab selects text; preview navigation only selects the cell.
+			focusCell(row, col, action);
 			return true;
 		};
+
+		table.addEventListener('keydown', (event) => {
+			const cell = event.target as HTMLElement;
+			if (cell === editing || !cell.classList.contains('mlp-table-cell')) return;
+			event.stopPropagation();
+			const ref = readCellRef(cell);
+			if (!ref) return;
+			if (event.isComposing) { event.preventDefault(); return; }
+			if (event.key === 'Enter' || event.key === 'F2') {
+				event.preventDefault();
+				focusCell(ref.row, ref.col, 'end');
+			} else if (event.key === 'Escape') {
+				event.preventDefault();
+				tableFocusRequests.delete(view);
+				cell.classList.remove('mlp-table-cell-selected');
+				cell.tabIndex = -1;
+				selected = null;
+				cell.blur();
+			} else if (event.key === 'Tab') {
+				event.preventDefault();
+				moveFocus(ref, event.shiftKey ? -1 : 1, 'select');
+			} else if (['Backspace', 'Delete'].includes(event.key)) {
+				event.preventDefault();
+			} else if (!event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey) {
+				event.preventDefault();
+				if (event.key === 'ArrowLeft' && ref.col > 0) moveFocus(ref, -1, 'select');
+				if (event.key === 'ArrowRight' && ref.col + 1 < columnCount) moveFocus(ref, 1, 'select');
+				if (event.key === 'ArrowUp' && ref.row > 0) moveFocus(ref, -columnCount, 'select');
+				if (event.key === 'ArrowDown' && ref.row + 1 < rowCount) moveFocus(ref, columnCount, 'select');
+			}
+		});
+		table.addEventListener('beforeinput', (event) => {
+			event.stopPropagation();
+			if (!editing) event.preventDefault();
+		});
 
 
 		toolbar.appendChild(
@@ -858,14 +899,15 @@ class TableWidget extends WidgetType {
 			pressedCell = cell;
 			pressX = event.clientX;
 			pressY = event.clientY;
-			if (event.detail > 1) {
+			if (event.detail > 1 && editing !== cell) {
 				// Second and later presses of a rapid sequence: the browser would
 				// select a word or paragraph of the *rendered* text, which is about to
 				// be replaced by the cell's raw Markdown anyway. Suppressing it keeps
 				// repeated clicking from looking like a drag-select.
 				event.preventDefault();
 			}
-			if (editing && editing !== cell) {
+			const activeEdit = view.dom.querySelector<HTMLElement>('.mlp-table-cell-editing');
+			if (activeEdit && activeEdit !== cell) {
 				// Switching cells while one is already being edited. `stopPropagation`
 				// below keeps CodeMirror from treating the press as a document click,
 				// but it does not cancel the browser's *own* default action for a
@@ -892,6 +934,7 @@ class TableWidget extends WidgetType {
 			pressedCell = null;
 			if (!cell) return;
 			event.stopPropagation();
+			if (editing === cell) return; // native caret placement inside the editor
 			// Released far from where it went down: that was a drag, and the text it
 			// selected is a copy gesture. Leave the selection alone.
 			if (Math.hypot(event.clientX - pressX, event.clientY - pressY) > DRAG_SLOP_PX) return;
@@ -901,7 +944,7 @@ class TableWidget extends WidgetType {
 			event.preventDefault();
 			if (event.detail > 1) window.getSelection?.()?.removeAllRanges();
 			const ref = readCellRef(cell);
-			if (ref) focusCell(ref.row, ref.col, 'end');
+			if (ref) focusCell(ref.row, ref.col, selected === cell && cell.classList.contains('mlp-table-cell-selected') ? 'end' : 'select');
 		});
 
 		// The click that follows a handled press has nothing left to do, but it must
@@ -915,14 +958,19 @@ class TableWidget extends WidgetType {
 		});
 
 
-		// Clicking or tabbing away saves, mirroring a spreadsheet. Moving to
-		// another cell is handled by `beginEditing` before this fires.
+		// Outside clicks save. In-grid transitions commit before restoring focus
+		// through the live widget, so focusout never writes the same edit twice.
 		table.addEventListener('focusout', (event) => {
 			const cell = event.target as HTMLElement | null;
-			if (!cell || cell !== editing) return;
+			if (!cell) return;
 			const next = (event as FocusEvent).relatedTarget as Node | null;
 			if (next && cell.contains(next)) return;
-			commit(cell);
+			if (cell === editing) commit(cell);
+			if (!next || !table.contains(next)) {
+				selected?.classList.remove('mlp-table-cell-selected');
+				if (selected) selected.tabIndex = -1;
+				selected = null;
+			}
 		});
 
 		/**

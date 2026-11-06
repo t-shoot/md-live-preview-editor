@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
-import type { EditorToHostMessage, HostToEditorMessage, TextChange } from '../shared/messages';
+import type { DocumentOutline, EditorToHostMessage, HostToEditorMessage, TextChange } from '../shared/messages';
+import { extractHeadings } from '../shared/headings';
 import { pickCodeTheme, tokenizeDocument } from './shikiHost';
 import { extensionForMimeType, generateImageFileName } from '../shared/imageAssets';
 import { resolveLinkTarget } from '../shared/linkTarget';
@@ -50,11 +51,13 @@ export class DocumentSyncSession {
 	// applyEdit(): without this, its baseVersion check could run before the prior
 	// edit has actually bumped document.version, defeating the staleness guard.
 	private editQueue: Promise<void> = Promise.resolve();
+	private outline: DocumentOutline | undefined;
 
 	constructor(
 		private readonly document: vscode.TextDocument,
 		private readonly webviewPanel: vscode.WebviewPanel,
 		private readonly getCss: () => string,
+		private readonly onOutlineChanged: () => void = () => {},
 	) {
 		this.lastAppliedVersion = document.version;
 
@@ -81,6 +84,10 @@ export class DocumentSyncSession {
 
 	private handleMessage(message: EditorToHostMessage) {
 		switch (message.type) {
+			case 'outlineChanged':
+				this.outline = { headings: message.headings, activeHeadingLine: message.activeHeadingLine };
+				this.onOutlineChanged();
+				break;
 			case 'ready':
 				this.sendInit();
 				this.scheduleRehighlight(true);
@@ -341,6 +348,14 @@ export class DocumentSyncSession {
 
 	getDocument(): vscode.TextDocument {
 		return this.document;
+	}
+
+	getOutline(): DocumentOutline {
+		return this.outline ?? { headings: extractHeadings(this.document.getText()), activeHeadingLine: null };
+	}
+
+	get isActive(): boolean {
+		return this.webviewPanel.active;
 	}
 
 	jumpToLine(line: number): void {

@@ -51,6 +51,15 @@ suite('custom editor', () => {
 		assert.strictEqual(vscode.window.activeTextEditor?.document.languageId, 'markdown');
 	});
 
+	test('reveals the Explorer outline while keeping the live preview active', async () => {
+		await vscode.commands.executeCommand('vscode.openWith', file, 'mdLivePreview.editor');
+		await vscode.commands.executeCommand('mdLivePreview.explorerOutline.focus');
+		const input = vscode.window.tabGroups.activeTabGroup.activeTab?.input;
+		assert.ok(input instanceof vscode.TabInputCustom, 'focusing the outline replaced the custom editor');
+		assert.strictEqual(input.viewType, 'mdLivePreview.editor');
+		assert.strictEqual(input.uri.toString(), file.toString());
+	});
+
 	test('leaves the file on disk as plain Markdown', async () => {
 		await vscode.commands.executeCommand('vscode.openWith', file, 'mdLivePreview.editor');
 		const bytes = await vscode.workspace.fs.readFile(file);

@@ -19,6 +19,7 @@ import { detectFrontmatter } from './frontmatterWidget';
 import { headingSpaceInputHandler } from './headingSpacePlugin';
 import { backtickInputHandler } from './backtickPairPlugin';
 import { headingFoldExtension } from './headingFold';
+import { outlineTrackingExtension } from './outlineTracking';
 import { backspaceBelowTable } from './tableBoundary';
 import { codeScrollExtension } from './codeScroll';
 import { toggleEmphasisCommand } from './emphasisShortcuts';
@@ -93,6 +94,7 @@ function createExtensions(): Extension[] {
 		headingSpaceInputHandler,
 		backtickInputHandler,
 		headingFoldExtension,
+		outlineTrackingExtension((outline) => postToHost({ type: 'outlineChanged', ...outline })),
 		livePreviewPlugin,
 		blockDecorationsField,
 		codeScrollExtension,

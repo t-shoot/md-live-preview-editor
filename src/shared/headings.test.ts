@@ -1,6 +1,25 @@
 import { describe, it, expect } from 'vitest';
 import fc from 'fast-check';
-import { extractHeadings } from './headings';
+import { extractHeadings, headingAtLine } from './headings';
+
+describe('headingAtLine', () => {
+	const headings = extractHeadings('Intro\n# Parent\nBody\n### Child\nText\n# Next\nEnd');
+	it('has no current heading before the first heading or in an empty outline', () => {
+		expect(headingAtLine(headings, 1)).toBeUndefined();
+		expect(headingAtLine([], 30)).toBeUndefined();
+	});
+	it('selects the preceding heading for headings, body text and the last section', () => {
+		expect(headingAtLine(headings, 2)?.text).toBe('Parent');
+		expect(headingAtLine(headings, 3)?.text).toBe('Parent');
+		expect(headingAtLine(headings, 5)?.text).toBe('Child');
+		expect(headingAtLine(headings, 6)?.text).toBe('Next');
+		expect(headingAtLine(headings, 7)?.text).toBe('Next');
+	});
+	it('keeps the surrounding section while the cursor is in fenced code', () => {
+		const code = extractHeadings('# Real\n```md\n# Not a heading\n```');
+		expect(headingAtLine(code, 3)?.text).toBe('Real');
+	});
+});
 
 describe('extractHeadings', () => {
 	it('extracts a simple heading with its level and 1-based line number', () => {

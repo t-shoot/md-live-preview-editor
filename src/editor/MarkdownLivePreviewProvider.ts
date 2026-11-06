@@ -1,18 +1,21 @@
 import * as vscode from 'vscode';
 import { DocumentSyncSession } from './documentSync';
-import { extractHeadings } from '../shared/headings';
-import type { HeadingItem } from '../shared/headings';
+import type { DocumentOutline } from '../shared/messages';
 import { escapeAttribute } from '../shared/i18n';
 
 export class MarkdownLivePreviewProvider implements vscode.CustomTextEditorProvider {
 	static readonly viewType = 'mdLivePreview.editor';
 
 	private readonly sessions = new Set<DocumentSyncSession>();
+	private readonly outlineChanged = new vscode.EventEmitter<void>();
+	readonly onDidChangeOutline = this.outlineChanged.event;
 
 	private constructor(
 		private readonly context: vscode.ExtensionContext,
 		private readonly getCss: () => string,
-	) {}
+	) {
+		context.subscriptions.push(this.outlineChanged);
+	}
 
 	static register(
 		context: vscode.ExtensionContext,
@@ -40,7 +43,9 @@ export class MarkdownLivePreviewProvider implements vscode.CustomTextEditorProvi
 		};
 		webviewPanel.webview.html = this.buildHtml(webviewPanel.webview);
 
-		const session = new DocumentSyncSession(document, webviewPanel, this.getCss);
+		const session = new DocumentSyncSession(document, webviewPanel, this.getCss, () => {
+			if (webviewPanel.active) this.outlineChanged.fire();
+		});
 		this.sessions.add(session);
 
 		webviewPanel.onDidDispose(() => {
@@ -68,16 +73,15 @@ export class MarkdownLivePreviewProvider implements vscode.CustomTextEditorProvi
 			return undefined;
 		}
 		const uriKey = input.uri.toString();
-		for (const session of this.sessions) {
-			if (session.getDocument().uri.toString() === uriKey) return session;
-		}
-		return undefined;
+		const sessions = Array.from(this.sessions).filter((session) => session.getDocument().uri.toString() === uriKey);
+		return sessions.find((session) => session.isActive) ?? sessions[0];
 	}
 
-	/** Headings of the currently active Markdown Live Preview document, or `undefined` if none is active. */
-	getActiveHeadings(): HeadingItem[] | undefined {
+	/** Include identity so the outline does not carry selection into another document. */
+	getActiveOutline(): { documentUri: string } & DocumentOutline | undefined {
 		const session = this.findActiveSession();
-		return session ? extractHeadings(session.getDocument().getText()) : undefined;
+		if (!session) return undefined;
+		return { documentUri: session.getDocument().uri.toString(), ...session.getOutline() };
 	}
 
 	/** Asks the currently active Markdown Live Preview panel to move its cursor to the given line. */

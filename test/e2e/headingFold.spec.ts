@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { mountEditor, openSearch, postToWebview } from './harness';
+import { editTableCell, mountEditor, openSearch, postToWebview } from './harness';
 
 const DOC = 'Intro\n\n# Parent\n\nParent body\n\n## Child\n\nHidden needle\n\n| Name | Value |\n| --- | --- |\n| A | 1 |\n\n# Next\n\nNext body\n';
 
@@ -64,7 +64,7 @@ test('maps folds through external edits and supports keyboard toggles at narrow 
 
 test('folding while a table cell is being edited preserves the edit', async ({ page }) => {
 	await mountEditor(page, DOC);
-	await page.locator('[data-mlp-row="1"][data-mlp-col="0"]').click();
+	await editTableCell(page.locator('[data-mlp-row="1"][data-mlp-col="0"]'));
 	await page.keyboard.press('End');
 	await page.keyboard.type(' changed');
 	await page.getByRole('button', { name: 'Collapse section: Parent', exact: true }).click();

@@ -45,7 +45,7 @@ Search runs against the **raw Markdown** — the text the file actually holds �
 Paste an image from your clipboard (e.g. a screenshot) or drag an image file onto the editor, and it's saved into an `assets/` folder next to the `.md` file, with a `![](assets/...)` link inserted at the cursor automatically. File names are generated to avoid collisions.
 
 ### Outline (heading list) view
-A dedicated "Outline" view in the activity bar lists every heading (h1–h6) in the active Markdown Live Preview document. Click a heading to jump straight to it. The list follows whichever document tab is active and updates as you edit. (VS Code's built-in Outline panel doesn't support webview-based custom editors, so this extension ships its own.)
+The Explorer's "Markdown Outline" view lists every heading (h1–h6) while a Markdown Live Preview tab is active. Click a heading to jump straight to it. The list follows the active document, including when switching editor groups, and updates as you edit. The original "Outline" view in the extension's activity bar sidebar remains available. (VS Code's built-in Outline panel doesn't support webview-based custom editors, so this extension ships its own.)
 
 ### Syntax-highlighted code blocks
 Fenced code blocks (` ```python `, etc.) are colorized per-language via [Shiki](https://shiki.style/). An `auto` mode follows VS Code's color theme (light/dark), or you can pin a specific palette like GitHub's.
@@ -56,7 +56,7 @@ Use a `diff` code fence to display supplied changes: `+` lines are green, `-` li
 ` ```mermaid ` fences render as an SVG diagram in place. A toolbar above the diagram provides `</>` to edit the Mermaid source and a button to expand the view. The expanded view includes zoom controls (drag to pan, `Ctrl`/`⌘`+wheel to zoom) and a reset button to return to the fitted view. Clicking the diagram itself pans it rather than switching to source, so a stray click can't interrupt what you're looking at.
 
 ### Editable tables
-A table renders as a real table and stays that way while you work in it: click a cell to edit that cell in place, `Tab`/`Shift+Tab` to move between cells, `Enter` to commit, `Esc` to discard. Only the edited cell is written back, so the rest of the row's spacing and pipes are left untouched. Dragging across cells selects their text to copy. Thin strips along the table's bottom and right edges add a row or a column. The `</>` button above the table opens the raw Markdown, for the things these can't reach — removing a row, changing the alignment row, repairing a broken table.
+A table stays rendered while you work in it. Click once to select a cell; arrows move the selection, and Backspace/Delete do nothing. Press `Enter` or click the selected cell again to edit it. While editing, arrows move the text cursor inside that cell, `Tab`/`Shift+Tab` commit and edit the next/previous cell, `Enter` commits, and `Esc` discards the edit. Both return to cell selection. Only the edited cell is written back, so the rest of the row's spacing and pipes are left untouched. Dragging across cells selects their text to copy. Thin strips along the table's bottom and right edges add a row or a column. The `</>` button above the table opens the raw Markdown, for the things these can't reach — removing a row, changing the alignment row, repairing a broken table.
 
 ### Clickable links
 Clicking a rendered link follows it. A link to a `.md` file or any other file in the workspace is resolved against the document's own folder and opened in the editor, so links between notes work; `https:`, `mailto:` and other schemes are handed to the OS. If the target doesn't exist, you get a message naming the path.
@@ -85,7 +85,7 @@ Opening a card's edit (pencil) icon shows the CSS file and a sample live preview
 2. Click the toggle icon at the top right of the editor title bar to switch to Live Preview.
 3. Edit directly in the preview. Lines without the cursor show their styled rendering; the line with the cursor shows raw Markdown syntax.
 4. Enable a theme from the "CSS Themes" view in the Primary Sidebar if you like.
-5. Open the "Outline" view in the Primary Sidebar to jump between headings.
+5. Open "Markdown Outline" in the Explorer to jump between headings. The extension sidebar's "Outline" view also works.
 
 To always open `.md` files in Live Preview, change the `mdLivePreview.defaultEditor` setting to `livePreview`.
 
@@ -192,7 +192,7 @@ too much.
 14. Select some text and press `Ctrl+B` / `Ctrl+I`; confirm it toggles `**bold**` / `*italic*` on and back off. With no selection, confirm it inserts an empty pair with the cursor placed inside.
 15. Copy an image (e.g. a screenshot) and paste it into Live Preview; confirm an `assets/` folder is created beside the file, the image is saved into it, and `![](assets/...)` is inserted at the cursor. Try dragging an image file from a file explorer too.
 16. Open the "Outline" view in the Primary Sidebar and confirm it lists the document's headings. Click one and confirm the editor jumps to and scrolls to that heading. Switch between multiple Live Preview tabs and confirm the outline follows the active one. Add or remove a heading and confirm the list updates.
-17. Click a table cell and confirm the table stays rendered while that one cell becomes editable, showing its raw Markdown. Type, then `Tab` to the next cell and `Enter` to commit; confirm only the edited cell changed in the source. Press `Esc` mid-edit and confirm the change is discarded.
+17. Click a table cell and confirm it is selected without entering editing. Backspace/Delete must leave the cell and document unchanged; arrows move cell selection. Press `Enter` to edit and confirm arrows move only the text cursor. Type, then `Tab` to the next cell and `Enter` to commit; confirm only the edited cell changed in the source. Press `Esc` mid-edit and confirm the change is discarded.
 18. Drag across several table cells and confirm the text highlights and copies, and that the table does not revert to `|` syntax. Then click around the table repeatedly — including its outer edge and the lines between rows — and confirm it never flips to raw source.
 19. Confirm the `</>` button above the table opens the raw Markdown, and that `</>` on a Mermaid diagram, on frontmatter, and above a code block (which reveals the ` ``` ` fence lines) does the same for each.
 20. Confirm the `⧉` button on a code block copies the block's contents only — no ` ``` ` fences, and no leading indentation when the block is nested.
@@ -253,7 +253,7 @@ CodeMirror 6ベースのカスタムエディタです。見出し・強調・�
 ` ```mermaid `フェンスをその場でSVG図として描画します。図の上のツールバーには、Mermaid記法を編集する`</>`と、表示を拡大するボタンがあります。拡大表示では拡大・縮小、ドラッグでの移動、`Ctrl`/`⌘`+ホイールでの拡大縮小ができます。リセットボタンで元の縮小表示に戻ります。図をクリックしても記法には切り替わらず移動になるので、誤ってクリックしても図が消えません。
 
 #### 編集できるテーブル
-テーブルは表として描画され、作業中もその見た目のままです。セルをクリックするとそのセルだけをその場で編集でき、`Tab`/`Shift+Tab`でセル間を移動、`Enter`で確定、`Esc`で取り消します。書き戻すのは編集したセルだけなので、行のほかの文字や`|`の位置はそのまま保たれます。セルをなぞれば文字を選択してコピーできます。表の下端と右端にある細いバーで、行や列を追加できます。行の削除や列揃えの変更など、これらで届かない部分は、表の上の`</>`ボタンから元のMarkdownを開いて編集します。
+テーブルは表として描画され、作業中もその見た目のままです。1回クリックするとセルを選択します。選択中は矢印キーでセル間を移動でき、Backspace/Deleteでは何も変更しません。`Enter`か選択済みセルの再クリックで編集を始めます。編集中の矢印キーはセル内の文字カーソルを動かします。`Tab`/`Shift+Tab`は確定して次・前のセルを編集し、`Enter`は確定、`Esc`は変更を取り消してセル選択へ戻ります。書き戻すのは編集したセルだけなので、行のほかの文字や`|`の位置はそのまま保たれます。セルをなぞれば文字を選択してコピーできます。表の下端と右端にある細いバーで、行や列を追加できます。行の削除や列揃えの変更など、これらで届かない部分は、表の上の`</>`ボタンから元のMarkdownを開いて編集します。
 
 #### クリックできるリンク
 描画されたリンクをクリックすると、そのリンク先を開きます。`.md`ファイルなど、ワークスペース内のファイルへのリンクは、その文書自身のフォルダを基準に解決してエディタで開くので、ノート同士のリンクがそのまま使えます。`https:`や`mailto:`などのスキーム付きのリンクはOSに渡します。リンク先が見つからない場合は、パスを添えたメッセージを表示します。
@@ -381,7 +381,7 @@ npm run compile
 14. 文字を選択して`Ctrl+B` / `Ctrl+I`を押し、`**太字**` / `*斜体*`のオン・オフが切り替わることを確認する。選択なしで押すと、空のマーカー対が挿入されカーソルが内側に置かれることを確認する。
 15. 画像(スクリーンショットなど)をコピーしてLive Previewに貼り付け、`assets/`フォルダが作成され画像が保存され、カーソル位置に`![](assets/...)`が挿入されることを確認する。ファイルエクスプローラーから画像ファイルをドラッグ&ドロップしても同様に動作することを確認する。
 16. プライマリサイドバーの「アウトライン」ビューを開き、見出し一覧が表示されることを確認する。クリックすると該当の見出しへジャンプ・スクロールすることを確認する。複数のLive Previewタブを切り替えると、アウトラインが追従することを確認する。見出しを追加・削除すると一覧が更新されることを確認する。
-17. テーブルのセルをクリックし、表が描画されたままそのセルだけが編集状態になり、生のMarkdownが表示されることを確認する。文字を入力して`Tab`で次のセルへ移動し、`Enter`で確定して、元のMarkdownで編集したセルだけが変わっていることを確認する。編集の途中で`Esc`を押すと変更が取り消されることを確認する。
+17. テーブルのセルを1回クリックし、編集せず選択状態になることを確認する。Backspace/Deleteでセルや本文が変化せず、矢印キーでセルを移動できることを確認する。`Enter`で編集を開始し、矢印キーがセル内の文字カーソルだけを動かすことを確認する。文字を入力して`Tab`で次のセルへ移動し、`Enter`で確定して、元のMarkdownで編集したセルだけが変わっていることを確認する。編集中の`Esc`で変更が取り消されることも確認する。
 18. テーブルのセルをまたいでドラッグし、文字が選択できてコピーできること、そのとき表が`|`記法に戻らないことを確認する。続けてテーブルの外周や行間の線を含めて何度もクリックし、生のソース表示に切り替わらないことを確認する。
 19. テーブル上部の`</>`ボタンで元のMarkdownが開くことを確認する。Mermaid・フロントマター・コードブロック(` ``` `の囲み行が現れる)でも同様に動作することを確認する。
 20. コードブロックの`⧉`ボタンで、` ``` `の囲み行を含まず、入れ子の場合も先頭の字下げを含まない、中身だけがコピーされることを確認する。
