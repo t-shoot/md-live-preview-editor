@@ -5,6 +5,18 @@
 All notable changes to this extension are documented here.
 This project follows [Semantic Versioning](https://semver.org/).
 
+## [0.6.1] — 2026-11-10
+
+### Changed
+
+- Click a table cell to edit it in place. Inline Markdown appears where the cursor touches it. `Enter` adds a line break stored as `<br>`, and `Ctrl+Enter` finishes editing.
+
+### Fixed
+
+- `Ctrl+S` saves the latest text, including edits still open in a table cell. Editing Windows-style CRLF files keeps the original line endings and updates the intended text.
+- Deleting the last row in a table's code mode keeps the remaining rows together. Tables in lists and quotes render and retain their prefixes when edited.
+- Undo and redo stay in sync with pending edits. Selected text remains readable against the selection highlight.
+
 ## [0.6.0] — 2026-11-06
 
 ### Added
@@ -367,6 +379,18 @@ callouts and export are still missing.
 
 この拡張機能の主な変更点をまとめています。
 バージョン番号は [セマンティック バージョニング](https://semver.org/lang/ja/) に従っています。
+
+## [0.6.1] — 2026-11-10
+
+### 変更
+
+- 表のセルをクリックすると、その位置から編集できます。カーソルが触れた箇所の Markdown 記号を表示します。`Enter` はセル内で改行し、`<br>` として保存します。`Ctrl+Enter` で編集を確定します。
+
+### 修正
+
+- `Ctrl+S` で、編集中のセルも含めて最新の内容を保存します。Windows の改行形式（CRLF）のファイルも、改行形式を保ったまま、編集した箇所に変更を反映します。
+- コードモードで表の最後の行を消しても、残った行の表示が崩れないようにしました。箇条書きや引用の中でも表を表示し、編集時に字下げや引用記号を保ちます。
+- 入力直後の取り消しとやり直しで、表示とファイルの内容がずれる問題を修正しました。選択範囲の文字も読みやすくしました。
 
 ## [0.6.0] — 2026-11-06
 
