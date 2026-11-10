@@ -3,7 +3,7 @@ import { editTableCell, mountEditor, postToWebview } from './harness';
 
 const TABLE = '| A | B | C |\n| --- | --- | --- |\n| one | two | three |';
 
-test('switching cells commits once, selects the new cell, and edits only after explicit activation', async ({ page }) => {
+test('switching cells commits once and places the caret in the new cell with one click', async ({ page }) => {
 	await mountEditor(page, TABLE + '\n\nBetween.\n\n' + TABLE + '\n\nAfter.\n');
 	const table = page.locator('.mlp-table').nth(1);
 	const first = table.locator('[data-mlp-row="1"][data-mlp-col="0"]');
@@ -12,20 +12,16 @@ test('switching cells commits once, selects the new cell, and edits only after e
 	await page.keyboard.press('End');
 	await page.keyboard.type(' edited');
 	await next.click();
-	await expect(next).toBeFocused();
-	await expect(next).not.toHaveClass(/mlp-table-cell-editing/);
-	await next.press('Enter');
+	await expect(next.locator('.cm-content')).toBeFocused();
 	await expect(next).toHaveClass(/mlp-table-cell-editing/);
 	await page.keyboard.press('End');
 	await page.keyboard.type(' next');
 	const last = table.locator('[data-mlp-row="1"][data-mlp-col="2"]');
 	await last.click();
-	await expect(last).toBeFocused();
-	await expect(last).not.toHaveClass(/mlp-table-cell-editing/);
-	await last.press('Enter');
+	await expect(last.locator('.cm-content')).toBeFocused();
 	await page.keyboard.press('End');
 	await page.keyboard.type(' last');
-	await page.keyboard.press('Enter');
+	await page.keyboard.press('Control+Enter');
 	await expect(first).toHaveText('one edited');
 	await expect(next).toHaveText('two next');
 	await expect(last).toHaveText('three last');
@@ -36,13 +32,13 @@ test('clicking another cell after Tab selection is not mistaken for a drag', asy
 	await mountEditor(page, TABLE + '\n\nAfter.\n');
 	await editTableCell(page.locator('[data-mlp-row="1"][data-mlp-col="0"]'));
 	await page.keyboard.press('Tab');
-	await expect(page.locator('[data-mlp-row="1"][data-mlp-col="1"]')).toBeFocused();
+	await expect(page.locator('[data-mlp-row="1"][data-mlp-col="1"] .cm-content')).toBeFocused();
 	expect(await page.evaluate(() => window.getSelection()?.toString())).toBe('two');
 	const target = page.locator('[data-mlp-row="1"][data-mlp-col="2"]');
 	await target.click();
-	await expect(target).toBeFocused();
+	await expect(target.locator('.cm-content')).toBeFocused();
 	await expect(target).toHaveClass(/mlp-table-cell-selected/);
-	await expect(target).not.toHaveClass(/mlp-table-cell-editing/);
+	await expect(target).toHaveClass(/mlp-table-cell-editing/);
 });
 
 for (const before of ['Before.\n\n', '']) {

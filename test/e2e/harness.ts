@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Locator, Page } from '@playwright/test';
+import { expect } from '@playwright/test';
 
 /**
  * Stands in for the VS Code host inside the page.
@@ -15,9 +16,10 @@ const HOST_STUB = [
 	"window.mlpMermaidChunkUri = 'https://example.invalid/mermaid-chunk.js';",
 	"window.mlpAwsShapesUri = 'https://example.invalid/aws4-shapes.json';",
 	'window.__posted = [];',
+	'window.__autoAck = true; window.__version = 0;',
 	'window.acquireVsCodeApi = function () {',
 	'  return {',
-	'    postMessage: function (m) { window.__posted.push(m); },',
+	'    postMessage: function (m) { window.__posted.push(m); if (m.type === "edit" && window.__autoAck) queueMicrotask(() => window.dispatchEvent(new MessageEvent("message", { data: { type: "ackEdit", version: ++window.__version } }))); },',
 	'    getState: function () { return undefined; },',
 	'    setState: function () {},',
 	'  };',
@@ -132,8 +134,15 @@ export async function openSearch(page: Page): Promise<void> {
 	await page.waitForSelector('.cm-search');
 }
 
-/** Selecting a preview cell and explicitly entering its editor are distinct actions. */
+/** Click directly into the cell's inline preview, then park at its text end. */
 export async function editTableCell(cell: Locator): Promise<void> {
 	await cell.click();
-	await cell.press('Enter');
+	await cell.locator('.cm-content').press('End');
+}
+
+/** Finish a click's caret editing and keep the grid selected for navigation. */
+export async function selectTableCell(cell: Locator): Promise<void> {
+	await cell.click();
+	await cell.locator('.cm-content').press('Control+Enter');
+	await expect(cell).toBeFocused();
 }

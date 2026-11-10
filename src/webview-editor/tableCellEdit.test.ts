@@ -99,9 +99,9 @@ describe('cell source ranges', () => {
 describe('sanitizeCellInput', () => {
 	// A newline would split the row across two lines and a bare pipe would invent
 	// a column, so either would break the table's structure on write-back.
-	it('collapses newlines to spaces', () => {
-		expect(sanitizeCellInput('a\nb')).toBe('a b');
-		expect(sanitizeCellInput('a\r\nb')).toBe('a b');
+	it('stores newlines as HTML breaks without splitting the table row', () => {
+		expect(sanitizeCellInput('a\nb')).toBe('a<br>b');
+		expect(sanitizeCellInput('a\r\nb')).toBe('a<br>b');
 	});
 
 	it('escapes a bare pipe', () => {

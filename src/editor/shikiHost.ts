@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { editorOffsetAt } from './documentOffsets';
 import { createHighlighterCore, type HighlighterCore } from '@shikijs/core';
 import { createJavaScriptRegexEngine } from '@shikijs/engine-javascript';
 import darkPlus from '@shikijs/themes/dark-plus';
@@ -142,8 +143,8 @@ function findFences(document: vscode.TextDocument): FenceBlock[] {
 
 		const closeMatch = /^(`{3,}|~{3,})\s*$/.exec(trimmed);
 		if (closeMatch && closeMatch[1][0] === open.marker[0] && closeMatch[1].length >= open.marker.length) {
-			const from = document.offsetAt(new vscode.Position(open.line, 0));
-			const to = document.offsetAt(new vscode.Position(i, lineText.length));
+			const from = editorOffsetAt(document, new vscode.Position(open.line, 0));
+			const to = editorOffsetAt(document, new vscode.Position(i, lineText.length));
 			if (i > open.line + 1) {
 				blocks.push({
 					from,
@@ -201,8 +202,8 @@ export async function tokenizeDocument(document: vscode.TextDocument): Promise<C
 					if (fontStyle & 2) styleParts.push('font-weight:bold');
 					if (fontStyle & 4) styleParts.push('text-decoration:underline');
 					tokens.push({
-						from: document.offsetAt(startPos),
-						to: document.offsetAt(endPos),
+						from: editorOffsetAt(document, startPos),
+						to: editorOffsetAt(document, endPos),
 						style: styleParts.join(';'),
 					});
 				}

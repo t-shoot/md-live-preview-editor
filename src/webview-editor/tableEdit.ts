@@ -24,6 +24,8 @@ export interface TableEditModel {
 	 * table stays inside its list item.
 	 */
 	indent: string;
+	/** Header prefix can open a list, while later lines only continue it. */
+	firstPrefix?: string;
 }
 
 /** The delimiter-row spec for one column's alignment (`:--`, `:-:`, `--:`, `---`). */
@@ -47,21 +49,21 @@ export function delimiterFor(align: ColumnAlign): string {
  * and a bare `|` would invent a column boundary.
  */
 function escapeCell(text: string): string {
-	return text.replace(/\r?\n/g, ' ').replace(/(^|[^\\])\|/g, '$1\\|');
+	return text.replace(/\r\n?|\n/g, '<br>').replace(/(^|[^\\])\|/g, '$1\\|');
 }
 
 /** Renders a table back to Markdown, one line per row plus the delimiter row. */
 export function renderTableMarkdown(model: TableEditModel): string {
 	const width = model.align.length || model.rows[0]?.length || 0;
-	const line = (cells: string[]): string => {
+	const line = (cells: string[], prefix = model.indent): string => {
 		const padded = Array.from({ length: width }, (_, i) => escapeCell(cells[i] ?? '').trim());
-		return `${model.indent}| ${padded.join(' | ')} |`;
+		return `${prefix}| ${padded.join(' | ')} |`;
 	};
 	const out: string[] = [];
 	// GFM requires exactly one header row followed by the delimiter row. A model
 	// with no header at all still needs one, or the result is not a table.
 	const headerCount = Math.max(1, model.headerRowCount);
-	for (let i = 0; i < headerCount; i++) out.push(line(model.rows[i] ?? []));
+	for (let i = 0; i < headerCount; i++) out.push(line(model.rows[i] ?? [], i === 0 ? model.firstPrefix ?? model.indent : model.indent));
 	out.push(`${model.indent}| ${Array.from({ length: width }, (_, i) => delimiterFor(model.align[i] ?? null)).join(' | ')} |`);
 	for (let i = headerCount; i < model.rows.length; i++) out.push(line(model.rows[i]));
 	return out.join('\n');

@@ -83,7 +83,7 @@ class HeadingFoldToggle extends WidgetType {
 			// A table cell commits on focusout. Commit before removing its DOM,
 			// outside the folding transaction, and then read the updated range.
 			const active = view.root.activeElement;
-			if (active instanceof HTMLElement && active.classList.contains('mlp-table-cell-editing')) active.blur();
+			if (active instanceof HTMLElement && active.closest('.mlp-table-cell-editing')) active.blur();
 			const section = view.state.field(sectionsField).find(section => section.headingFrom === this.headingFrom);
 			if (!section) return;
 			const folded = foldedSection(view.state, section.from);

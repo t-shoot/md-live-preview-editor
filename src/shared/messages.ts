@@ -1,10 +1,13 @@
 import type { HeadingItem } from './headings';
 
+/** Webview offsets count line breaks as one character in either file format. */
 export interface TextChange {
 	from: number;
 	to: number;
 	insert: string;
 }
+
+export type DocumentAction = 'save' | 'undo' | 'redo';
 
 /** Both fields describe the same editor snapshot, including unflushed edits. */
 export interface DocumentOutline {
@@ -31,6 +34,7 @@ export type HostToEditorMessage =
 	| { type: 'init'; text: string; version: number; css: string; codeTheme: string; baseUri: string }
 	| { type: 'externalUpdate'; changes: TextChange[]; version: number }
 	| { type: 'ackEdit'; version: number }
+	| { type: 'actionDone'; version: number }
 	| { type: 'codeTokens'; blocks: CodeBlockTokens[] }
 	| { type: 'applyCss'; css: string }
 	| { type: 'jumpToLine'; line: number }
@@ -45,8 +49,7 @@ export type EditorToHostMessage =
 	| { type: 'ready' }
 	| ({ type: 'outlineChanged' } & DocumentOutline)
 	| { type: 'edit'; baseVersion: number; changes: TextChange[] }
-	| { type: 'undo' }
-	| { type: 'redo' }
+	| { type: DocumentAction }
 	| { type: 'openLink'; href: string }
 	| { type: 'pasteImage'; atPos: number; mimeType: string; dataBase64: string; needsOwnParagraph: boolean }
 	// A `![](diagram.drawio)` reference: the webview cannot read workspace files

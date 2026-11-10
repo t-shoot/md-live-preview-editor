@@ -41,6 +41,15 @@ function unescapePunctuation(text: string): string {
 	return text.replace(/\\([!-/:-@[-`{-~])/g, '$1');
 }
 
+/** Decode only complete character references; tags never enter an HTML sink. */
+function decodeEntities(text: string): string {
+	return text.replace(/&(?:#[0-9]+|#x[0-9a-f]+|[a-z][a-z0-9]+);/gi, entity => {
+		const decoder = document.createElement('textarea');
+		decoder.innerHTML = entity;
+		return decoder.value;
+	});
+}
+
 export interface CellInlineHooks {
 	/** Resolves an image's `src` for display (webview base-URI rewriting). */
 	resolveImageSrc: (src: string) => string;
@@ -102,7 +111,7 @@ function renderNode(parent: HTMLElement, node: SyntaxNode, src: string, hooks: C
 			}
 			const code = document.createElement('code');
 			code.className = 'mlp-inline-code';
-			code.textContent = marks.length >= 2 ? src.slice(marks[0].to, marks[1].from) : src.slice(node.from, node.to);
+			code.textContent = (marks.length >= 2 ? src.slice(marks[0].to, marks[1].from) : src.slice(node.from, node.to)).replace(/\\\|/g, '|');
 			parent.appendChild(code);
 			return;
 		}
@@ -152,6 +161,10 @@ function renderNode(parent: HTMLElement, node: SyntaxNode, src: string, hooks: C
 		}
 		case 'Escape': {
 			appendText(parent, unescapePunctuation(src.slice(node.from, node.to)));
+			return;
+		}
+		case 'Entity': {
+			appendText(parent, decodeEntities(src.slice(node.from, node.to)));
 			return;
 		}
 		default: {

@@ -5,6 +5,7 @@ import { pickCodeTheme, tokenizeDocument } from './shikiHost';
 import { extensionForMimeType, generateImageFileName } from '../shared/imageAssets';
 import { resolveLinkTarget } from '../shared/linkTarget';
 import { isPathInside } from '../shared/pathContainment';
+import { positionAtEditorOffset } from './documentOffsets';
 
 /**
  * Largest `.drawio` file that will be read and parsed.
@@ -39,6 +40,7 @@ const REHIGHLIGHT_DEBOUNCE_MS = 150;
 export class DocumentSyncSession {
 	private disposables: vscode.Disposable[] = [];
 	private lastAppliedVersion: number;
+	private lastEol: vscode.EndOfLine;
 	// True for the entire span of an applyEdit() call, including the synchronous
 	// onDidChangeTextDocument dispatch that happens *inside* workspace.applyEdit()
 	// before its promise resolves. Without this, handleDocumentChanged sees that
@@ -60,6 +62,7 @@ export class DocumentSyncSession {
 		private readonly onOutlineChanged: () => void = () => {},
 	) {
 		this.lastAppliedVersion = document.version;
+		this.lastEol = document.eol;
 
 		this.disposables.push(
 			webviewPanel.webview.onDidReceiveMessage((message: EditorToHostMessage) => this.handleMessage(message)),
@@ -95,14 +98,18 @@ export class DocumentSyncSession {
 			case 'edit':
 				this.editQueue = this.editQueue.catch(() => undefined).then(() => this.applyEdit(message.changes, message.baseVersion));
 				break;
+			case 'save':
 			case 'undo':
-				// Chained onto editQueue (not fired immediately) so it can't run ahead
-				// of an 'edit' message still being applied — otherwise it would undo
-				// the wrong (older) change and desync from the webview's local state.
-				this.editQueue = this.editQueue.catch(() => undefined).then(() => vscode.commands.executeCommand('undo'));
-				break;
 			case 'redo':
-				this.editQueue = this.editQueue.catch(() => undefined).then(() => vscode.commands.executeCommand('redo'));
+				// Save and history commands must see the edits already queued here.
+				this.editQueue = this.editQueue.catch(() => undefined).then(async () => {
+					try {
+						if (message.type === 'save') await this.document.save();
+						else await vscode.commands.executeCommand(message.type);
+					} finally {
+						this.post({ type: 'actionDone', version: this.document.version });
+					}
+				});
 				break;
 			case 'openLink':
 				void this.openLink(message.href);
@@ -242,7 +249,7 @@ export class DocumentSyncSession {
 		// blank line separates the image into its own paragraph instead of
 		// running it straight onto the table's last line.
 		const insertText = needsOwnParagraph ? `\n\n![](assets/${fileName})` : `![](assets/${fileName})`;
-		const position = this.document.positionAt(atPos);
+		const position = positionAtEditorOffset(this.document, atPos);
 		const edit = new vscode.WorkspaceEdit();
 		edit.insert(this.document.uri, position, insertText);
 		await vscode.workspace.applyEdit(edit);
@@ -254,7 +261,7 @@ export class DocumentSyncSession {
 		const docDir = vscode.Uri.joinPath(this.document.uri, '..');
 		this.post({
 			type: 'init',
-			text: this.document.getText(),
+			text: this.document.getText().replace(/\r\n/g, '\n'),
 			version: this.document.version,
 			css: this.getCss(),
 			codeTheme: pickCodeTheme(),
@@ -281,7 +288,7 @@ export class DocumentSyncSession {
 		for (const change of changes) {
 			edit.replace(
 				this.document.uri,
-				new vscode.Range(this.document.positionAt(change.from), this.document.positionAt(change.to)),
+				new vscode.Range(positionAtEditorOffset(this.document, change.from), positionAtEditorOffset(this.document, change.to)),
 				change.insert,
 			);
 		}
@@ -298,6 +305,9 @@ export class DocumentSyncSession {
 	}
 
 	private handleDocumentChanged(event: vscode.TextDocumentChangeEvent) {
+		// VS Code reports ranges in the document *before* the change.
+		const extra = this.lastEol === vscode.EndOfLine.CRLF ? 1 : 0;
+		this.lastEol = event.document.eol;
 		if (this.applyingLocalEdit) {
 			// Echo of the edit applyEdit() is in the middle of making; the webview
 			// already reflects it locally, so there is nothing to forward. Still
@@ -311,14 +321,10 @@ export class DocumentSyncSession {
 			return;
 		}
 		this.lastAppliedVersion = event.document.version;
-		if (event.contentChanges.length === 0) {
-			return;
-		}
-
 		const changes: TextChange[] = event.contentChanges.map((c) => ({
-			from: c.rangeOffset,
-			to: c.rangeOffset + c.rangeLength,
-			insert: c.text,
+			from: c.rangeOffset - c.range.start.line * extra,
+			to: c.rangeOffset + c.rangeLength - c.range.end.line * extra,
+			insert: c.text.replace(/\r\n/g, '\n'),
 		}));
 		this.post({ type: 'externalUpdate', changes, version: event.document.version });
 		this.scheduleRehighlight();

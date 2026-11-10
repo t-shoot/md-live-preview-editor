@@ -51,9 +51,9 @@ describe('renderTableMarkdown', () => {
 	});
 
 	// Both would break the row apart, exactly as in sanitizeCellInput.
-	it('escapes a pipe and flattens a newline in cell text', () => {
+	it('escapes a pipe and stores a newline as a br tag', () => {
 		const out = renderTableMarkdown(model({ rows: [['a|b', 'c\nd'], ['1', '2']] }));
-		expect(out.split('\n')[0]).toBe('| a\\|b | c d |');
+		expect(out.split('\n')[0]).toBe('| a\\|b | c<br>d |');
 	});
 
 	it('leaves an already-escaped pipe alone', () => {

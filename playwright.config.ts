@@ -6,6 +6,8 @@ import { defineConfig } from '@playwright/test';
 // actually does to the DOM.
 export default defineConfig({
 	testDir: 'test/e2e',
+	// Keep browser cleanup away from workspaces opened by the desktop UI tests.
+	outputDir: 'test-results/e2e',
 	fullyParallel: true,
 	reporter: process.env.CI ? 'github' : 'list',
 	use: {

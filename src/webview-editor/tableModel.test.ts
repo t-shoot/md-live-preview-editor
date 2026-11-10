@@ -22,6 +22,11 @@ function modelFor(markdownText: string) {
 }
 
 describe('readTableModel', () => {
+	it('retains distinct first-line and continuation prefixes inside a quoted list', () => {
+		const model = modelFor('> - | a | b |\n>   |---|---|\n>   | 1 | 2 |');
+		expect(model.firstPrefix).toBe('> - ');
+		expect(model.indent).toBe('>   ');
+	});
 	describe('column alignment', () => {
 		it('reads left, center and right specs from the delimiter row', () => {
 			expect(modelFor('| l | c | r |\n|:--|:-:|--:|\n| 1 | 2 | 3 |\n').align).toEqual([

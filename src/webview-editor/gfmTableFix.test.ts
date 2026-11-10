@@ -23,6 +23,14 @@ function parse(doc: string): { state: EditorState; tables: SyntaxNode[] } {
 }
 
 describe('gfmTableFix', () => {
+	it('recognizes a table interrupting a quoted paragraph', () => {
+		const { tables } = parse('> text\n> | a | b |\n> |---|---|\n> | c | d |\n');
+		expect(tables).toHaveLength(1);
+	});
+	it('does not use a quoted delimiter for an unquoted header', () => {
+		const { tables } = parse('text\n| a | b |\n> |---|---|\n> | c | d |\n');
+		expect(tables).toHaveLength(0);
+	});
 	it('recognizes a table directly under a bullet list item with no blank line before it (regression)', () => {
 		const { tables } = parse('- 重みづけ：\n  | 行動 | 経験値 |\n  |---|---|\n  | 配達1個 | 1pt |\n');
 		expect(tables).toHaveLength(1);
@@ -66,12 +74,14 @@ describe('gfmTableFix', () => {
 		);
 	});
 
-	it('refuses to widen when non-whitespace shares the table\'s starting line (safety guard)', () => {
+	it('includes a list marker when the table starts the list item', () => {
 		const { state, tables } = parse('- | a | b |\n  |---|---|\n  | c | d |\n');
 		const table = tables[0];
-		// table.from sits right after "- " (the list marker), not after pure
-		// indentation — widening back to the line start would swallow the
-		// marker into the table's block decoration, so this must stay null.
-		expect(alignedBlockRange(state, table.from, table.to)).toBeNull();
+		expect(alignedBlockRange(state, table.from, table.to)).toEqual({ from: 0, to: table.to });
+	});
+
+	it('does not consume ordinary text before a requested block range', () => {
+		const state = EditorState.create({ doc: 'ordinary text | a |' });
+		expect(alignedBlockRange(state, 14, state.doc.length)).toBeNull();
 	});
 });

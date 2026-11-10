@@ -74,7 +74,11 @@ html, body {
 
 /* Readable selection highlight for both native and CM-drawn selections. */
 .cm-selectionBackground {
-	background: var(--vscode-editor-selectionBackground, rgba(120, 160, 255, 0.35)) !important;
+	/* This layer sits above glyphs. Themes may supply an opaque color, so
+	   cap its alpha while retaining the theme hue and weaker transparency.
+	   color-mix is the safe fallback for older VS Code Chromium versions. */
+	background: color-mix(in srgb, var(--vscode-editor-selectionBackground, rgba(120, 160, 255, 0.35)) 35%, transparent) !important;
+	background: rgb(from var(--vscode-editor-selectionBackground, rgba(120, 160, 255, 0.35)) r g b / min(alpha, 0.35)) !important;
 }
 .cm-content ::selection {
 	background: var(--vscode-editor-selectionBackground, rgba(120, 160, 255, 0.35));
@@ -92,7 +96,8 @@ html, body {
    the caret still showed (the cursor layer already floats above), but no
    highlight did. Raising the selection layer to a positive z-index, same as
    the cursor layer, fixes it for every line uniformly; the highlight's own
-   alpha keeps text legible through it, same as a highlighter mark. Kept below
+   capped alpha keeps text legible even when the theme supplies an opaque
+   selection color. Kept below
    the code block's floating controls (`.mlp-copy-code-host`, z-index 2) so a
    selection sweeping under them doesn't cover the buttons themselves. */
 .cm-layer.cm-selectionLayer {
@@ -845,6 +850,39 @@ table.mlp-table th.mlp-table-cell-editing, table.mlp-table td.mlp-table-cell-edi
 table.mlp-table th {
 	background: rgba(127, 127, 127, 0.12);
 	font-weight: 600;
+}
+/* A cell owns a small editor, using the body's inline preview without its gutters. */
+table.mlp-table .mlp-cell-editor {
+	height: auto;
+	font: inherit;
+	overflow: visible;
+	background: transparent;
+}
+table.mlp-table .mlp-cell-editor .cm-scroller {
+	overflow: visible;
+	font: inherit;
+}
+table.mlp-table .mlp-cell-editor .cm-content.cm-content {
+	padding: 0;
+	min-height: 1em;
+	font: inherit;
+	text-align: inherit;
+}
+table.mlp-table .mlp-cell-editor .cm-line {
+	padding: 0;
+}
+.mlp-table-wrap.mlp-table-in-list {
+	margin-inline-start: 1.5em;
+}
+.mlp-table-in-list::before {
+	content: attr(data-mlp-list-mark);
+	position: absolute;
+	inset-inline-start: -1.5em;
+	top: 1.6em;
+}
+.mlp-table-wrap.mlp-table-in-quote {
+	border-inline-start: 3px solid var(--vscode-textBlockQuote-border, #666);
+	padding-inline-start: 1em;
 }
 /* Keep header rules aligned with the body and frame, even when a Markdown
    theme brightens them with a selector such as `body.vscode-dark th`. */

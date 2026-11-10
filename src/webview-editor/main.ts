@@ -1,4 +1,4 @@
-import { EditorState, Annotation, type Extension, ChangeSet } from '@codemirror/state';
+import { EditorState, Annotation, type Extension } from '@codemirror/state';
 import { EditorView, keymap, drawSelection } from '@codemirror/view';
 import { defaultKeymap, indentWithTab } from '@codemirror/commands';
 import { closeBrackets, closeBracketsKeymap } from '@codemirror/autocomplete';
@@ -12,7 +12,7 @@ import {
 } from '@codemirror/search';
 import { markdown } from '@codemirror/lang-markdown';
 import { GFM } from './gfmTableFix';
-import { livePreviewPlugin, createLinkClickHandler, setImageBaseUri } from './livePreviewPlugin';
+import { livePreviewPlugin, createLinkClickHandler, setImageBaseUri, commitActiveTableCell } from './livePreviewPlugin';
 import { codeHighlightExtension, setCodeTokens } from './codeHighlightPlugin';
 import { blockDecorationsField } from './blockDecorations';
 import { detectFrontmatter } from './frontmatterWidget';
@@ -33,28 +33,19 @@ import {
 } from './searchReveal';
 import { t } from '../shared/i18n';
 import { adaptMarkdownCss } from '../shared/cssAdapter';
-import type { TextChange } from '../shared/messages';
+import { EditSync } from './editSync';
+import { tableHistoryRequest } from './tableCellEditor';
 
 const remoteChange = Annotation.define<boolean>();
 const FLUSH_DEBOUNCE_MS = 250;
 
 let view: EditorView | undefined;
-let baseVersion = 0;
-let pending: ChangeSet | null = null;
+const editSync = new EditSync(postToHost);
 let flushTimer: ReturnType<typeof setTimeout> | undefined;
 
 function flush() {
 	flushTimer = undefined;
-	if (!view || !pending || pending.empty) {
-		pending = null;
-		return;
-	}
-	const changes: TextChange[] = [];
-	pending.iterChanges((fromA, toA, _fromB, _toB, inserted) => {
-		changes.push({ from: fromA, to: toA, insert: inserted.toString() });
-	});
-	pending = null;
-	postToHost({ type: 'edit', baseVersion, changes });
+	editSync.flush();
 }
 
 function scheduleFlush() {
@@ -69,6 +60,16 @@ function flushNow() {
 	}
 	flush();
 }
+
+// Capture Save before VS Code forwards the shortcut to its native command.
+// This also handles focus inside a cell editor or on a rendered cell.
+window.addEventListener('keydown', (event) => {
+	if (!view || !(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== 's') return;
+	event.preventDefault();
+	event.stopImmediatePropagation();
+	commitActiveTableCell(view);
+	editSync.requestAction('save');
+}, { capture: true });
 
 function applyUserCss(css: string) {
 	let styleEl = document.getElementById('mlp-user-css') as HTMLStyleElement | null;
@@ -99,6 +100,7 @@ function createExtensions(): Extension[] {
 		blockDecorationsField,
 		codeScrollExtension,
 		codeHighlightExtension,
+		tableHistoryRequest.of(type => { flushNow(); editSync.requestAction(type); }),
 		createLinkClickHandler((href) => postToHost({ type: 'openLink', href })),
 		createImagePasteHandler((atPos, mimeType, dataBase64, needsOwnParagraph) =>
 			postToHost({ type: 'pasteImage', atPos, mimeType, dataBase64, needsOwnParagraph }),
@@ -159,9 +161,9 @@ function createExtensions(): Extension[] {
 			// otherwise the host's document is missing the latest edits when it acts,
 			// undoing the wrong change and leaving the webview's local text duplicated
 			// relative to what ends up in the file.
-			{ key: 'Mod-z', run: () => { flushNow(); postToHost({ type: 'undo' }); return true; } },
-			{ key: 'Mod-y', run: () => { flushNow(); postToHost({ type: 'redo' }); return true; } },
-			{ key: 'Mod-Shift-z', run: () => { flushNow(); postToHost({ type: 'redo' }); return true; } },
+			{ key: 'Mod-z', run: () => { editSync.requestAction('undo'); return true; } },
+			{ key: 'Mod-y', run: () => { editSync.requestAction('redo'); return true; } },
+			{ key: 'Mod-Shift-z', run: () => { editSync.requestAction('redo'); return true; } },
 			{ key: 'Mod-b', run: toggleEmphasisCommand('**') },
 			{ key: 'Mod-i', run: toggleEmphasisCommand('*') },
 			indentWithTab,
@@ -171,7 +173,7 @@ function createExtensions(): Extension[] {
 			if (!update.docChanged) return;
 			const isRemote = update.transactions.some((tr) => tr.annotation(remoteChange));
 			if (isRemote) return;
-			pending = pending ? pending.compose(update.changes) : update.changes;
+			editSync.add(update.changes);
 			scheduleFlush();
 		}),
 		EditorView.domEventHandlers({
@@ -212,7 +214,6 @@ function resetView(text: string) {
 		createView(text);
 		return;
 	}
-	pending = null;
 	if (flushTimer) {
 		clearTimeout(flushTimer);
 		flushTimer = undefined;
@@ -231,7 +232,7 @@ onHostMessage((message) => {
 	if (handleDrawioFileMessage(message)) return;
 	switch (message.type) {
 		case 'init':
-			baseVersion = message.version;
+			editSync.reset(message.version);
 			setImageBaseUri(message.baseUri);
 			applyUserCss(message.css);
 			// A re-init means a different document (or the same one reloaded), so
@@ -240,20 +241,17 @@ onHostMessage((message) => {
 			resetView(message.text);
 			break;
 		case 'ackEdit':
-			baseVersion = message.version;
+			editSync.acknowledge(message.version);
+			break;
+		case 'actionDone':
+			editSync.actionDone(message.version);
 			break;
 		case 'externalUpdate': {
 			if (!view) return;
-			pending = null;
-			if (flushTimer) {
-				clearTimeout(flushTimer);
-				flushTimer = undefined;
-			}
 			view.dispatch({
-				changes: message.changes,
+				changes: editSync.receive(message.changes, message.version, view.state.doc.length),
 				annotations: remoteChange.of(true),
 			});
-			baseVersion = message.version;
 			break;
 		}
 		case 'codeTokens':

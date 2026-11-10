@@ -9,7 +9,7 @@ import { DrawioFileWidget } from './drawioWidget';
 import { wrapBlockWidget } from './blockWidgetWrap';
 import { detectFrontmatter, FrontmatterRenderButtonWidget } from './frontmatterWidget';
 import { renderInlineInto, type CellInlineHooks } from './tableCellInline';
-import { keepTableCellCaretInside } from './tableCellCaret';
+import { cellEditorSource, cellEditorText, cellInlinePreview, createCellEditor, tableHistoryRequest } from './tableCellEditor';
 import { createCodeModeButton, createCopyCodeButton, createRenderModeButton } from './codeModeButton';
 import { insertRow, insertColumn, renderTableMarkdown, type TableEditModel } from './tableEdit';
 import { t } from '../shared/i18n';
@@ -29,18 +29,18 @@ export function isLineAligned(state: EditorState, from: number, to: number): boo
 
 // A block-level decoration (rich table widget) requires `to` to land exactly
 // at the end of its line, but `from` doesn't strictly have to be a line
-// start — it may sit after pure indentation, as for a table nested under a
-// list item ("  | a | b |"). Widening `from` back to the start of its own
-// line (which is safe precisely because nothing but whitespace precedes it)
-// satisfies CodeMirror's line-alignment requirement for block decorations
-// without swallowing unrelated content sharing that line (e.g. a list
-// marker, which always lives on a different line from an indented table).
+// start — it may follow indentation, a list marker or quote markers.
+// Widen only over those prefixes; the table widget represents the container
+// and its structural edits retain distinct header/continuation prefixes.
 export function alignedBlockRange(state: EditorState, from: number, to: number): { from: number; to: number } | null {
 	const toLine = state.doc.lineAt(to);
 	if (to !== toLine.to) return null;
 	const fromLine = state.doc.lineAt(from);
 	if (fromLine.from === from) return { from, to };
-	return /^[ \t]*$/.test(state.sliceDoc(fromLine.from, from)) ? { from: fromLine.from, to } : null;
+	// A parsed table may start on the same line as a list or quote marker.
+	// Include those container prefixes in the block, then restore them when
+	// structural edits serialize the table. Ordinary preceding text stays out.
+	return /^(?:[ \t]|>[ \t]?|(?:[-+*]|\d+[.)])[ \t]+)*$/.test(state.sliceDoc(fromLine.from, from)) ? { from: fromLine.from, to } : null;
 }
 
 /**
@@ -452,15 +452,21 @@ interface CellRef {
 	source: string;
 }
 
-type TableCellCaret = 'all' | 'end';
+type TableCellCaret = 'all' | 'end' | { x: number; y: number };
 type TableCellAction = TableCellCaret | 'select';
 // A commit can replace the entire table. Editing must then belong to the
 // mounted widget, including its key and focusout handlers, not the old one.
 const tableCellEditors = new WeakMap<HTMLElement, {
 	activate(cell: HTMLElement, action: TableCellAction): void;
-	commit(): void;
+	commit(keepFocus?: boolean): void;
+	destroy(): void;
 }>();
 const tableFocusRequests = new WeakMap<EditorView, object>();
+
+export function commitActiveTableCell(view: EditorView): void {
+	const table = view.dom.querySelector('.mlp-table-cell-editing')?.closest<HTMLElement>('.mlp-table');
+	if (table) tableCellEditors.get(table)?.commit(true);
+}
 
 function readCellRef(cell: HTMLElement): CellRef | null {
 	const { mlpRow, mlpCol, mlpFrom, mlpTo, mlpSrc } = cell.dataset;
@@ -478,13 +484,13 @@ function readCellRef(cell: HTMLElement): CellRef | null {
  * A cell's edited text, normalised so writing it back cannot break the table.
  *
  * A newline would split the row into two lines and a raw `|` would invent a
- * column boundary, so both are neutralised: newlines collapse to spaces, and
+ * column boundary, so both are neutralised: newlines become <br>, and
  * pipes are backslash-escaped, which is how GFM spells a literal pipe inside a
  * cell.
  */
 export function sanitizeCellInput(text: string): string {
 	return text
-		.replace(/\r?\n/g, ' ')
+		.replace(/\r\n?|\n/g, '<br>')
 		.replace(/(^|[^\\])\|/g, '$1\\|')
 		.trim();
 }
@@ -493,7 +499,7 @@ export function sanitizeCellInput(text: string): string {
  * Rendered table with directly editable cells, in the style of Obsidian's
  * table editor.
  *
- * A first click selects the rendered cell; Enter or another click edits it.
+ * A click places an inline editing caret; only syntax touching it is revealed.
  * The table stays rendered, and only the edited cell
  * is written back (over the exact range `renderTableElement` recorded for it).
  * That keeps the rest of the row's text, padding and pipes byte-identical, so
@@ -508,6 +514,7 @@ class TableWidget extends WidgetType {
 		private readonly tableFrom: number,
 		private readonly tableTo: number,
 		private readonly indent: string,
+		private readonly firstPrefix: string = indent,
 	) {
 		super();
 	}
@@ -519,7 +526,7 @@ class TableWidget extends WidgetType {
 			JSON.stringify(other.cellRanges) === JSON.stringify(this.cellRanges) &&
 			other.tableFrom === this.tableFrom &&
 			other.tableTo === this.tableTo &&
-			other.indent === this.indent
+			other.indent === this.indent && other.firstPrefix === this.firstPrefix
 		);
 	}
 	toDOM(view: EditorView): HTMLElement {
@@ -540,6 +547,12 @@ class TableWidget extends WidgetType {
 		// spacing wrapper) because that box is what CodeMirror measures.
 		const wrap = document.createElement('div');
 		wrap.className = 'mlp-table-wrap';
+		if (this.firstPrefix.includes('>')) wrap.classList.add('mlp-table-in-quote');
+		const listMark = this.firstPrefix.match(/([-+*]|\d+[.)])[ \t]+$/)?.[1];
+		if (listMark) {
+			wrap.classList.add('mlp-table-in-list');
+			wrap.dataset.mlpListMark = /^\d/.test(listMark) ? listMark : '•';
+		}
 		// Read-only island: only the active cell becomes an editing host. Native
 		// deletion at a cell boundary can never escape into the document editor.
 		wrap.contentEditable = 'false';
@@ -557,6 +570,8 @@ class TableWidget extends WidgetType {
 		// Selection and editing are separate. Read-only selection owns focus and
 		// keyboard navigation without opening an invisible document caret.
 		let editing: HTMLElement | null = null;
+		let cellEditor: EditorView | null = null;
+		let cancelled = false;
 		let selected: HTMLElement | null = null;
 		for (const cell of Array.from(table.querySelectorAll<HTMLElement>('.mlp-table-cell'))) {
 			cell.tabIndex = -1;
@@ -578,7 +593,6 @@ class TableWidget extends WidgetType {
 			// its arrows, deletion, IME keys or shortcuts as document operations.
 			event.stopPropagation();
 			if (event.isComposing) return;
-			keepTableCellCaretInside(event, editing);
 			const ref = readCellRef(editing);
 			if (!ref) return;
 			if (event.key === 'Tab') {
@@ -587,17 +601,16 @@ class TableWidget extends WidgetType {
 				return;
 			}
 			if (event.key === 'Enter') {
-				// A newline cannot live inside a cell, so Enter means "done".
 				event.preventDefault();
-				focusCell(ref.row, ref.col, 'select');
-				// Return focus to the rendered cell, never to the document editor.
+				if (event.ctrlKey || event.metaKey) focusCell(ref.row, ref.col, 'select');
+				else if (cellEditor) cellEditor.dispatch(cellEditor.state.replaceSelection('\n'), { scrollIntoView: true, userEvent: 'input' });
 				return;
 			}
 			if (event.key === 'Escape') {
 				event.preventDefault();
 				// Restoring the original text makes `commit` see no change, so the
 				// edit is discarded rather than written back.
-				editing.textContent = ref.source;
+				cancelled = true;
 				focusCell(ref.row, ref.col, 'select');
 			}
 		}
@@ -619,8 +632,14 @@ class TableWidget extends WidgetType {
 			// "oneXYXY") on Enter, on Tab, and on a structural edit.
 			if (cell.dataset.mlpCommitted === '1') return null;
 			cell.dataset.mlpCommitted = '1';
-			cell.removeEventListener('keydown', onCellKeydown);
 			const ref = readCellRef(cell);
+			const text = cellEditor?.state.doc.toString();
+			const unchanged = text !== undefined && ref && text === cellEditorText(ref.source);
+			const next = cancelled || unchanged ? ref?.source ?? '' : sanitizeCellInput(text !== undefined ? cellEditorSource(text) : cell.textContent ?? '');
+			cancelled = false;
+			cellEditor?.destroy();
+			cellEditor = null;
+			cell.removeEventListener('keydown', onCellKeydown);
 			cell.contentEditable = 'false';
 			cell.classList.remove('mlp-table-cell-editing');
 			if (editing === cell) editing = null;
@@ -630,7 +649,6 @@ class TableWidget extends WidgetType {
 			// between two cells — only when editing genuinely stops.
 			thawColumnWidths();
 			if (!ref) return null;
-			const next = sanitizeCellInput(cell.textContent ?? '');
 			if (next === ref.source) {
 				// Unchanged: re-render in place. Skipping a `changes` dispatch avoids
 				// pushing a no-op onto the undo history, but the DOM currently holds
@@ -644,7 +662,7 @@ class TableWidget extends WidgetType {
 			// cell, an undo, a sync from disk) invalidates it, and writing through a
 			// stale range would overwrite unrelated text. Verifying the range still
 			// holds the text it was read from is what makes that safe.
-			if (ref.to > view.state.doc.length) return null;
+			if (!wrap.isConnected || ref.to > view.state.doc.length) return null;
 			if (view.state.sliceDoc(ref.from, ref.to) !== ref.source) return null;
 			// Keep the logical selection attached to the table. It is not a typing
 			// target while a rendered cell owns focus, and committing must not move
@@ -746,25 +764,29 @@ class TableWidget extends WidgetType {
 			// back onto a cell edited a moment ago otherwise silently discarded the
 			// new text.
 			delete cell.dataset.mlpCommitted;
-			cell.addEventListener('keydown', onCellKeydown);
 			cell.classList.add('mlp-table-cell-editing');
-			cell.contentEditable = 'true';
-			cell.textContent = ref.source;
-			cell.focus();
-			const selection = window.getSelection?.();
-			if (!selection) return;
-			const range = document.createRange();
-			range.selectNodeContents(cell);
-			if (caret === 'end') range.collapse(false);
-			selection.removeAllRanges();
-			selection.addRange(range);
+			cellEditor = createCellEditor(cell, ref.source, caret, livePreviewPlugin, onCellKeydown, type => {
+				commit(cell);
+				for (const request of view.state.facet(tableHistoryRequest)) request(type);
+			});
 		};
 		tableCellEditors.set(table, {
 			activate(cell, action) {
 				if (action === 'select') selectRenderedCell(cell);
 				else beginEditing(cell, action);
 			},
-			commit() { if (editing) commit(editing); },
+			commit(keepFocus) {
+				if (!editing) return;
+				const ref = keepFocus ? readCellRef(editing) : null;
+				if (ref) focusCell(ref.row, ref.col, 'select');
+				else commit(editing);
+			},
+			destroy() {
+				if (editing) editing.dataset.mlpCommitted = '1';
+				editing = null;
+				cellEditor?.destroy();
+				cellEditor = null;
+			},
 		});
 
 		const cellAt = (row: number, col: number): HTMLElement | null =>
@@ -815,8 +837,14 @@ class TableWidget extends WidgetType {
 
 		table.addEventListener('keydown', (event) => {
 			const cell = event.target as HTMLElement;
-			if (cell === editing || !cell.classList.contains('mlp-table-cell')) return;
+			if (cell === editing || editing?.contains(cell) || !cell.classList.contains('mlp-table-cell')) return;
 			event.stopPropagation();
+			if ((event.ctrlKey || event.metaKey) && ['z', 'y'].includes(event.key.toLowerCase())) {
+				event.preventDefault();
+				const type = event.key.toLowerCase() === 'y' || event.shiftKey ? 'redo' : 'undo';
+				for (const request of view.state.facet(tableHistoryRequest)) request(type);
+				return;
+			}
 			const ref = readCellRef(cell);
 			if (!ref) return;
 			if (event.isComposing) { event.preventDefault(); return; }
@@ -944,7 +972,7 @@ class TableWidget extends WidgetType {
 			event.preventDefault();
 			if (event.detail > 1) window.getSelection?.()?.removeAllRanges();
 			const ref = readCellRef(cell);
-			if (ref) focusCell(ref.row, ref.col, selected === cell && cell.classList.contains('mlp-table-cell-selected') ? 'end' : 'select');
+			if (ref) focusCell(ref.row, ref.col, { x: event.clientX, y: event.clientY });
 		});
 
 		// The click that follows a handled press has nothing left to do, but it must
@@ -961,7 +989,7 @@ class TableWidget extends WidgetType {
 		// Outside clicks save. In-grid transitions commit before restoring focus
 		// through the live widget, so focusout never writes the same edit twice.
 		table.addEventListener('focusout', (event) => {
-			const cell = event.target as HTMLElement | null;
+			const cell = (event.target as HTMLElement | null)?.closest<HTMLElement>('.mlp-table-cell');
 			if (!cell) return;
 			const next = (event as FocusEvent).relatedTarget as Node | null;
 			if (next && cell.contains(next)) return;
@@ -1000,6 +1028,7 @@ class TableWidget extends WidgetType {
 					headerRowCount: read.headerRowCount,
 					align: read.align,
 					indent: read.indent,
+					firstPrefix: read.firstPrefix,
 				},
 				from: read.tableFrom,
 				to: read.tableTo,
@@ -1081,6 +1110,10 @@ class TableWidget extends WidgetType {
 		wrap.append(addRowBtn, addColBtn);
 
 		return wrapBlockWidget(wrap);
+	}
+	destroy(dom: HTMLElement): void {
+		const table = dom.querySelector<HTMLElement>('table.mlp-table');
+		if (table) tableCellEditors.get(table)?.destroy();
 	}
 	ignoreEvent(): boolean {
 		// Every event the rendered table handles itself — text selection, cell
@@ -1300,6 +1333,8 @@ export interface TableModel {
 	tableFrom: number;
 	tableTo: number;
 	indent: string;
+	/** Prefix of the header line, which may also open a list item. */
+	firstPrefix?: string;
 }
 
 /** The cell grid and column alignment a `Table` node renders as. */
@@ -1317,9 +1352,11 @@ export function readTableModel(state: EditorState, tableNode: SyntaxNode): Table
 	// The delimiter row is authoritative for the column count; fall back to the
 	// header's own width if it somehow yielded nothing.
 	const width = align.length || (spanRows.length ? spanRows[0].length : 0);
-	// Whatever precedes the table on its first line is pure indentation — the
-	// block decoration is only applied when that holds (see `alignedBlockRange`).
+	// A table can open a list on its header line and continue it with spaces
+	// on later lines. Quote markers are also part of these source prefixes.
 	const firstLine = state.doc.lineAt(tableNode.from);
+	const delimiter = tableNode.getChildren('TableDelimiter').find(child => child.to - child.from > 1);
+	const continuationPrefix = delimiter ? state.sliceDoc(state.doc.lineAt(delimiter.from).from, delimiter.from) : '';
 	return {
 		rows: spanRows.map((cells) => fitRow(cells.map((c) => c.text), width)),
 		cellRanges: spanRows.map((cells) => fitRow<CellSpan | null>(cells, width, null)),
@@ -1332,13 +1369,14 @@ export function readTableModel(state: EditorState, tableNode: SyntaxNode): Table
 		// this model reapplies — the first row ending up doubly indented.
 		tableFrom: firstLine.from,
 		tableTo: tableNode.to,
-		indent: state.sliceDoc(firstLine.from, tableNode.from),
+		indent: continuationPrefix,
+		firstPrefix: state.sliceDoc(firstLine.from, tableNode.from),
 	};
 }
 
 export function buildTableWidget(state: EditorState, node: SyntaxNodeRef): TableWidget {
-	const { rows, headerRowCount, align, cellRanges, tableFrom, tableTo, indent } = readTableModel(state, node.node);
-	return new TableWidget(rows, headerRowCount, align, cellRanges, tableFrom, tableTo, indent);
+	const { rows, headerRowCount, align, cellRanges, tableFrom, tableTo, indent, firstPrefix } = readTableModel(state, node.node);
+	return new TableWidget(rows, headerRowCount, align, cellRanges, tableFrom, tableTo, indent, firstPrefix);
 }
 
 /**
@@ -1359,15 +1397,19 @@ export function buildTableWidget(state: EditorState, node: SyntaxNodeRef): Table
  */
 export function blockReplacedLines(state: EditorState, item: SyntaxNode): Set<number> {
 	const lines = new Set<number>();
-	for (let child = item.firstChild; child; child = child.nextSibling) {
-		if (child.name !== 'Table') continue;
-		if (isBlockRevealed(state.doc.lineAt(child.from).from)) continue;
-		const range = alignedBlockRange(state, child.from, child.to);
-		if (!range) continue;
+	const visit = (node: SyntaxNode): void => {
+		if (node.name !== 'Table') {
+			for (let child = node.firstChild; child; child = child.nextSibling) visit(child);
+			return;
+		}
+		if (isBlockRevealed(state.doc.lineAt(node.from).from)) return;
+		const range = alignedBlockRange(state, node.from, node.to);
+		if (!range) return;
 		const first = state.doc.lineAt(range.from).number;
 		const last = state.doc.lineAt(range.to).number;
 		for (let n = first; n <= last; n++) lines.add(n);
-	}
+	};
+	visit(item);
 	return lines;
 }
 
@@ -1385,6 +1427,8 @@ function buildDecorations(view: EditorView): DecorationSet {
 	const seenReplace = new Set<string>();
 	const seenLine = new Map<number, string>();
 	const tree = syntaxTree(state);
+	const inlineOnly = state.facet(cellInlinePreview);
+	const renderedTableLines = inlineOnly ? new Set<number>() : blockReplacedLines(state, tree.topNode);
 	// blockDecorationsField renders the whole frontmatter block as its own
 	// widget; skip it here too so this pass doesn't waste time computing
 	// marks/line-classes for a range that block-level decoration will cover.
@@ -1443,6 +1487,8 @@ function buildDecorations(view: EditorView): DecorationSet {
 			enter: (node) => {
 				if (fm && node.from >= fm.from && node.to <= fm.to) return false;
 				const name = node.name;
+				if (['ListMark', 'QuoteMark'].includes(name) && renderedTableLines.has(doc.lineAt(node.from).number)) return false;
+				if (inlineOnly && !['EmphasisMark', 'StrikethroughMark', 'CodeMark', 'StrongEmphasis', 'Emphasis', 'Strikethrough', 'InlineCode', 'Link', 'Image', 'Autolink', 'URL', 'LinkMark', 'LinkTitle'].includes(name)) return;
 
 				if (name in HEADING_LINE_CLASS) {
 					addLineClass(doc.lineAt(node.from).from, HEADING_LINE_CLASS[name]);
@@ -1603,7 +1649,8 @@ function buildDecorations(view: EditorView): DecorationSet {
 						return;
 					}
 					case 'Blockquote':
-						addLineRange(node.from, node.to, (_n, first, last) => {
+						addLineRange(node.from, node.to, (n, first, last) => {
+							if (renderedTableLines.has(n)) return '';
 							let cls = 'mlp-line-quote';
 							if (first) cls += ' mlp-line-quote-first';
 							if (last) cls += ' mlp-line-quote-last';
@@ -1723,7 +1770,7 @@ function buildDecorations(view: EditorView): DecorationSet {
 						decorations.push(
 							Decoration.mark({ tagName: 'a', class: 'mlp-link', attributes: { 'data-href': href } }).range(labelFrom, labelTo),
 						);
-						if (!cursorTouchesRange(state, node.from, node.to)) {
+						if (!(inlineOnly ? inlineCursorTouchesRange : cursorTouchesRange)(state, node.from, node.to)) {
 							if (labelFrom > node.from) pushReplace(node.from, labelFrom, hiddenMarkerDeco);
 							if (node.to > labelTo) pushReplace(labelTo, node.to, hiddenMarkerDeco);
 						}
@@ -1737,7 +1784,7 @@ function buildDecorations(view: EditorView): DecorationSet {
 						const urlNode = node.node.getChild('URL');
 						const src = urlNode ? state.sliceDoc(urlNode.from, urlNode.to) : '';
 						const alt = state.sliceDoc(altFrom, altTo);
-						if (!cursorTouchesRange(state, node.from, node.to)) {
+						if (!(inlineOnly ? inlineCursorTouchesRange : cursorTouchesRange)(state, node.from, node.to)) {
 							// A `.drawio` reference is XML, not an image format: an <img>
 							// pointed at it renders nothing at all, so it goes to the
 							// diagram widget (which reads the file through the host)

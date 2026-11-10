@@ -121,14 +121,14 @@ test.describe('leaving a table cell', () => {
 		await expect(page.locator('.cm-content')).not.toContainText('ZZZ');
 	});
 
-	test('Enter leaves no cursor visible anywhere', async ({ page }) => {
+	test('Ctrl+Enter leaves no cursor visible anywhere', async ({ page }) => {
 		await mountEditor(page, DOC);
 		await page.locator('.cm-line').filter({ hasText: 'After the table' }).click();
 
 		const cell = page.locator('[data-mlp-row="1"][data-mlp-col="0"]'); // "Alice"
 		await editTableCell(cell);
 		await expect(cell).toHaveClass(/mlp-table-cell-editing/);
-		await page.keyboard.press('Enter');
+		await page.keyboard.press('Control+Enter');
 		await expect(cell).not.toHaveClass(/mlp-table-cell-editing/);
 
 		await expect(page.locator('.cm-cursor')).not.toBeVisible();
@@ -218,7 +218,7 @@ test.describe('clicking a different table cell while one is being edited', () =>
 			document.addEventListener(
 				'focusin',
 				(e) => {
-					if ((e.target as HTMLElement).classList?.contains('cm-content')) {
+					if ((e.target as HTMLElement).classList?.contains('cm-content') && !(e.target as HTMLElement).closest('.mlp-cell-editor')) {
 						(window as unknown as { __sawStray: boolean }).__sawStray = true;
 					}
 				},
@@ -234,8 +234,7 @@ test.describe('clicking a different table cell while one is being edited', () =>
 		// Check the transition to another selected cell, then explicit editing.
 		await page.evaluate(() => ((window as unknown as { __sawStray: boolean }).__sawStray = false));
 		await cellB.click();
-		await expect(cellB).not.toHaveClass(/mlp-table-cell-editing/);
-		await cellB.press('Enter');
+		await expect(cellB.locator('.cm-content')).toBeFocused();
 		await expect(cellB).toHaveClass(/mlp-table-cell-editing/);
 		await expect(cellA).not.toHaveClass(/mlp-table-cell-editing/);
 
@@ -298,6 +297,30 @@ test.describe('viewing a table as raw Markdown', () => {
 		await expect(page.locator('.mlp-table')).toHaveCount(1);
 		await expect(page.locator('.mlp-line-table-raw')).toHaveCount(0);
 	});
+
+	for (const atEnd of [false, true]) {
+		test(`deleting the last table row keeps the surviving row in the table ${atEnd ? 'at EOF' : 'before prose'}`, async ({ page }) => {
+			const table = ['| Name | Status |', '| --- | --- |', '| Keep | OK |', '| Remove | Done |'].join('\n');
+			await mountEditor(page, atEnd ? table : `${table}\n\nAfter the table.`);
+			await page.locator('.mlp-code-mode-btn').click();
+			const lastRow = page.locator('.mlp-line-table-raw', { hasText: 'Remove' });
+			await lastRow.click();
+			if (atEnd) {
+				await page.keyboard.press('End');
+				await page.keyboard.press('Shift+ArrowUp');
+				await page.keyboard.press('Shift+End');
+			} else {
+				await page.keyboard.press('Home');
+				await page.keyboard.press('Shift+ArrowDown');
+			}
+			await page.keyboard.press('Delete');
+			await expect(page.locator('.mlp-line-table-raw-last')).toHaveText('| Keep | OK |');
+
+			await page.locator('.mlp-render-mode-btn').click();
+			await expect(page.locator('.mlp-table tr')).toHaveText(['NameStatus', 'KeepOK']);
+			await expect(page.locator('.cm-line', { hasText: /Keep|Remove/ })).toHaveCount(0);
+		});
+	}
 
 	test('the render button works even when the table is the last thing in the document', async ({ page }) => {
 		// No trailing line after the table, so `caretPastTable` has nowhere to

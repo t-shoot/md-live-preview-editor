@@ -71,7 +71,14 @@ const fixIndentedTableInterrupt: MarkdownExtension = {
 				// subsequent line undisturbed.
 				if (hasClaimedParser(leaf) || !hasPipe(line.text, line.basePos)) return false;
 				const next = cx.peekLine();
-				const trimmed = next.replace(/^[ \t]+/, '');
+				// peekLine is raw source: quote markers, like list indentation,
+				// have not been stripped. Only consume the same quote depth as
+				// the current container; a new quote must not interrupt a table
+				// header in ordinary prose.
+				const quoteDepth = (line.text.slice(0, line.basePos).match(/>/g) ?? []).length;
+				const prefix = next.match(/^(?:[ \t]*>[ \t]?)*[ \t]*/)?.[0] ?? '';
+				if ((prefix.match(/>/g) ?? []).length !== quoteDepth) return false;
+				const trimmed = next.slice(prefix.length);
 				if (trimmed.length === next.length) return false; // no indent — Table's own hook already covers this
 				return delimiterLine.test(trimmed) && countCells(line.text, line.basePos) === countCells(trimmed, 0);
 			},

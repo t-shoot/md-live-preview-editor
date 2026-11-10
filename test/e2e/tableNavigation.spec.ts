@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { editTableCell, mountEditor } from './harness';
+import { editTableCell, mountEditor, selectTableCell } from './harness';
 
 const TABLE = '| A | B | C |\n| --- | --- | --- |\n| one | two | three |\n| four | five | six |\n';
 
@@ -7,7 +7,7 @@ test('selection arrows navigate the same table and editing Tab commits each cell
 	await mountEditor(page, TABLE + '\nBetween tables.\n\n' + TABLE + '\nAfter.\n');
 	const table = page.locator('.mlp-table').nth(1);
 	const cell = (row: number, col: number) => table.locator(`[data-mlp-row="${row}"][data-mlp-col="${col}"]`);
-	await cell(1, 0).click();
+	await selectTableCell(cell(1, 0));
 	for (const [key, row, col] of [
 		['ArrowRight', 1, 1], ['ArrowDown', 2, 1], ['ArrowLeft', 2, 0], ['ArrowUp', 1, 0],
 	] as const) {
@@ -22,10 +22,10 @@ test('selection arrows navigate the same table and editing Tab commits each cell
 	await page.keyboard.press('Tab');
 	await expect(cell(1, 0)).toHaveText('one edited');
 	await expect(page.locator('.mlp-table').first()).not.toContainText('edited');
-	await expect(cell(1, 1)).toBeFocused();
+	await expect(cell(1, 1).locator('.cm-content')).toBeFocused();
 	await page.keyboard.type('replacement');
 	await page.keyboard.press('Tab');
-	await expect(cell(1, 2)).toBeFocused();
+	await expect(cell(1, 2).locator('.cm-content')).toBeFocused();
 	await expect(cell(1, 1)).toHaveText('replacement');
 	await expect(page.locator('.mlp-table')).toHaveCount(2);
 });
@@ -34,7 +34,7 @@ test('arrows stop at the grid edges without wrapping or leaving the cell', async
 	await mountEditor(page, TABLE + '\nAfter.\n');
 	for (const [row, col, keys] of [[0, 0, ['ArrowLeft', 'ArrowUp']], [2, 2, ['ArrowRight', 'ArrowDown']]] as const) {
 		const cell = page.locator(`[data-mlp-row="${row}"][data-mlp-col="${col}"]`);
-		await cell.click();
+		await selectTableCell(cell);
 		for (const key of keys) {
 			await page.keyboard.press(key);
 			await expect(cell).toBeFocused();
@@ -48,10 +48,10 @@ test('Shift arrows select text and composing arrows do not change cells', async 
 	await editTableCell(cell);
 	await page.keyboard.press('End');
 	await page.keyboard.press('Shift+ArrowLeft');
-	await expect(cell).toBeFocused();
+	await expect(cell.locator('.cm-content')).toBeFocused();
 	expect(await page.evaluate(() => window.getSelection()?.toString())).toBe('e');
-	await cell.dispatchEvent('keydown', { key: 'ArrowDown', isComposing: true });
-	await expect(cell).toBeFocused();
+	await cell.locator('.cm-content').dispatchEvent('keydown', { key: 'ArrowDown', isComposing: true });
+	await expect(cell.locator('.cm-content')).toBeFocused();
 });
 
 test('table corners are rounded and single cell borders remain visible', async ({ page }) => {
