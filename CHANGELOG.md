@@ -5,6 +5,24 @@
 All notable changes to this extension are documented here.
 This project follows [Semantic Versioning](https://semver.org/).
 
+## [0.7.0] — 2026-12-18
+
+### Added
+
+- Live Preview shows Markdown source line numbers. Toggle them under Settings in the Settings & Themes sidebar.
+- Right-click a rendered table cell to delete its row or column.
+
+### Changed
+
+- Theme cards and the CSS editing sample now use the same rendering as Live Preview, including tables and syntax-highlighted code.
+- Markdown Outline is available in Explorer. Clicking a heading scrolls it to the top of the editor, even near the end of a document.
+- Updated the appearance of the settings sidebar, search controls, and scrollbars.
+
+### Fixed
+
+- Editing a table cell keeps its focus outline and uses the table's background. Tables also keep their grid layout with GitHub-like CSS.
+- Open code blocks update immediately when their highlighting theme changes in Settings.
+
 ## [0.6.1] — 2026-11-10
 
 ### Changed
@@ -379,6 +397,24 @@ callouts and export are still missing.
 
 この拡張機能の主な変更点をまとめています。
 バージョン番号は [セマンティック バージョニング](https://semver.org/lang/ja/) に従っています。
+
+## [0.7.0] — 2026-12-18
+
+### 追加
+
+- ライブプレビューに元の Markdown の行番号を表示します。「設定とテーマ」の「設定」から表示を切り替えられます。
+- 表のセルを右クリックすると、その行や列を削除できます。
+
+### 変更
+
+- テーマカードと CSS 編集時の見本を、ライブプレビューと同じ仕組みで表示します。表やコードの色分けも確認できます。
+- 「Markdown アウトライン」をエクスプローラーにまとめました。文書の末尾付近でも、クリックした見出しが画面の上部に移動します。
+- 設定サイドバー、検索ボタン、スクロールバーの見た目を調整しました。
+
+### 修正
+
+- 表のセルを編集中は、枠の内側に表本来の背景色が見えるようにしました。GitHub 風テーマでも表の列が枠内に収まります。
+- 設定でコードの色分けテーマを変えると、開いているコードブロックにすぐ反映されます。
 
 ## [0.6.1] — 2026-11-10
 
