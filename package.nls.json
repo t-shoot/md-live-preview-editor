@@ -1,7 +1,7 @@
 {
   "view.outline": "Outline",
   "view.explorerOutline": "Markdown Outline",
-  "view.styleManager": "CSS Themes",
+  "view.styleManager": "Settings & Themes",
   "command.openWithLivePreview": "Open with Live Preview",
   "command.openWithSource": "Open Source",
   "command.newStyle": "New CSS Theme",
@@ -11,7 +11,7 @@
   "config.codeTheme.lightPlus": "VS Code's standard light theme (Light+) palette.",
   "config.codeTheme.githubDark": "GitHub Dark palette.",
   "config.codeTheme.githubLight": "GitHub Light palette.",
-  "config.enabledStyles": "The CSS theme applied to the live preview. Pick one exclusively from \"CSS Themes\" in the sidebar (global setting).",
+  "config.enabledStyles": "The CSS theme applied to the live preview. Choose one theme from \"Settings & Themes\" in the sidebar (global setting).",
   "config.defaultEditor": "Controls whether .md files open in Markdown Live Preview by default.",
   "config.defaultEditor.prompt": "Keep the normal text editor as the default; open Live Preview manually from the toolbar button.",
   "config.defaultEditor.livePreview": "Always open .md files in Markdown Live Preview.",

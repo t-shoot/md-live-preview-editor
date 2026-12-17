@@ -94,20 +94,6 @@ const webviewSidebarConfig = {
 };
 
 /** @type {import('esbuild').BuildOptions} */
-const webviewPreviewConfig = {
-	entryPoints: ['src/webview-preview/main.ts'],
-	bundle: true,
-	outfile: 'dist/webview-preview.js',
-	platform: 'browser',
-	format: 'iife',
-	target: 'es2022',
-	sourcemap: !production,
-	minify: production,
-	logLevel: 'silent',
-	plugins: [esbuildProblemMatcherPlugin],
-};
-
-/** @type {import('esbuild').BuildOptions} */
 const webviewOutlineConfig = {
 	entryPoints: ['src/webview-outline/main.ts'],
 	bundle: true,
@@ -151,7 +137,6 @@ async function main() {
 		webviewEditorConfig,
 		webviewMermaidConfig,
 		webviewSidebarConfig,
-		webviewPreviewConfig,
 		webviewOutlineConfig,
 	];
 

@@ -8,14 +8,16 @@ interface VsCodeApi {
 
 declare function acquireVsCodeApi(): VsCodeApi;
 
-const api = acquireVsCodeApi();
+const thumbnail = (window as Window & { mlpThumbnail?: boolean }).mlpThumbnail;
+const api = thumbnail ? undefined : acquireVsCodeApi();
 
 export function postToHost(message: EditorToHostMessage): void {
-	api.postMessage(message);
+	api?.postMessage(message);
 }
 
 export function onHostMessage(handler: (message: HostToEditorMessage) => void): void {
 	window.addEventListener('message', (event: MessageEvent<HostToEditorMessage>) => {
+		if (thumbnail && event.source !== window.parent) return;
 		handler(event.data);
 	});
 }

@@ -1,5 +1,5 @@
-import { EditorState, Annotation, type Extension } from '@codemirror/state';
-import { EditorView, keymap, drawSelection } from '@codemirror/view';
+import { EditorState, Annotation, Compartment, type Extension } from '@codemirror/state';
+import { EditorView, keymap, drawSelection, scrollPastEnd } from '@codemirror/view';
 import { defaultKeymap, indentWithTab } from '@codemirror/commands';
 import { closeBrackets, closeBracketsKeymap } from '@codemirror/autocomplete';
 import {
@@ -32,14 +32,18 @@ import {
 	openSearchPanelFocused,
 } from './searchReveal';
 import { t } from '../shared/i18n';
-import { adaptMarkdownCss } from '../shared/cssAdapter';
+import { adaptMarkdownCss, transformSelectorList } from '../shared/cssAdapter';
 import { EditSync } from './editSync';
 import { tableHistoryRequest } from './tableCellEditor';
+import { sourceLineNumbers } from './sourceLineNumbers';
 
 const remoteChange = Annotation.define<boolean>();
+const lineNumberConfig = new Compartment();
 const FLUSH_DEBOUNCE_MS = 250;
 
 let view: EditorView | undefined;
+const styleSample = document.body.hasAttribute('data-mlp-style-sample');
+let highlightedRule: string | null = null;
 const editSync = new EditSync(postToHost);
 let flushTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -64,7 +68,7 @@ function flushNow() {
 // Capture Save before VS Code forwards the shortcut to its native command.
 // This also handles focus inside a cell editor or on a rendered cell.
 window.addEventListener('keydown', (event) => {
-	if (!view || !(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== 's') return;
+	if (styleSample || !view || !(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== 's') return;
 	event.preventDefault();
 	event.stopImmediatePropagation();
 	commitActiveTableCell(view);
@@ -81,10 +85,33 @@ function applyUserCss(css: string) {
 	styleEl.textContent = adaptMarkdownCss(css);
 }
 
-function createExtensions(): Extension[] {
+function highlightStyleRule() {
+	if (!view) return;
+	const root = view.dom;
+	root.querySelectorAll('.mlp-style-highlight').forEach(el => el.classList.remove('mlp-style-highlight'));
+	if (!highlightedRule || highlightedRule.startsWith('@')) return;
+	let matches: NodeListOf<Element>;
+	try {
+		matches = root.querySelectorAll(transformSelectorList(highlightedRule));
+	} catch {
+		return; // The rule may be incomplete while the user types.
+	}
+	matches.forEach(el => el.classList.add('mlp-style-highlight'));
+}
+
+function createExtensions(showLineNumbers: boolean): Extension[] {
 	const markdownSupport = markdown({ extensions: GFM });
 	return [
 		markdownSupport,
+		styleSample ? [
+			EditorState.readOnly.of(true),
+			EditorView.editable.of(false),
+			EditorState.changeFilter.of(transaction => !transaction.docChanged),
+			EditorView.updateListener.of(update => {
+				if (highlightedRule && update.viewportChanged) highlightStyleRule();
+			}),
+		] : [],
+		lineNumberConfig.of(showLineNumbers ? sourceLineNumbers : []),
 		// Extend closeBrackets' default pair set (`( [ { ' "`) with the emphasis
 		// marks so `*bold/italic*` and `_italic_` also auto-pair and wrap a
 		// selection when typed — the same mechanism VS Code and most editors use
@@ -180,6 +207,8 @@ function createExtensions(): Extension[] {
 			blur: () => flushNow(),
 		}),
 		EditorView.lineWrapping,
+		// Let outline navigation align even the final heading with the top edge.
+		...(styleSample ? [] : [scrollPastEnd()]),
 	];
 }
 
@@ -193,32 +222,25 @@ function createExtensions(): Extension[] {
 // `fm.to` is the *end of the closing "---" line itself* (correct for the
 // decoration range), so it's still on that line — the anchor must go one
 // further, past its line break, to actually land outside the block.
-function initialStateFor(text: string): EditorState {
-	const state = EditorState.create({ doc: text, extensions: createExtensions() });
+function initialStateFor(text: string, showLineNumbers: boolean): EditorState {
+	const state = EditorState.create({ doc: text, extensions: createExtensions(showLineNumbers) });
 	const fm = detectFrontmatter(state);
 	if (!fm) return state;
 	const anchor = Math.min(fm.to + 1, state.doc.length);
 	return state.update({ selection: { anchor } }).state;
 }
 
-function createView(text: string) {
-	const root = document.getElementById('mlp-root')!;
-	view = new EditorView({
-		state: initialStateFor(text),
-		parent: root,
-	});
-}
-
-function resetView(text: string) {
+function resetView(text: string, showLineNumbers: boolean) {
+	const state = initialStateFor(text, showLineNumbers);
 	if (!view) {
-		createView(text);
+		view = new EditorView({ state, parent: document.getElementById('mlp-root')! });
 		return;
 	}
 	if (flushTimer) {
 		clearTimeout(flushTimer);
 		flushTimer = undefined;
 	}
-	view.setState(initialStateFor(text));
+	view.setState(state);
 }
 
 // The drawio file client cannot reach the host on its own (it is imported by
@@ -238,7 +260,7 @@ onHostMessage((message) => {
 			// A re-init means a different document (or the same one reloaded), so
 			// files read for the previous one must not be served from cache.
 			clearDrawioFileCache();
-			resetView(message.text);
+			resetView(message.text, message.lineNumbers);
 			break;
 		case 'ackEdit':
 			editSync.acknowledge(message.version);
@@ -260,12 +282,26 @@ onHostMessage((message) => {
 		case 'applyCss':
 			applyUserCss(message.css);
 			break;
+		case 'highlightStyleRule':
+			if (styleSample) {
+				highlightedRule = message.selector;
+				highlightStyleRule();
+			}
+			break;
+		case 'setLineNumbers':
+			if (view && (lineNumberConfig.get(view.state) === sourceLineNumbers) !== message.enabled) {
+				view.dispatch({ effects: lineNumberConfig.reconfigure(message.enabled ? sourceLineNumbers : []) });
+			}
+			break;
 		case 'jumpToLine': {
 			if (!view) return;
 			const { doc } = view.state;
 			if (message.line < 1 || message.line > doc.lines) return;
 			const pos = doc.line(message.line).from;
-			view.dispatch({ selection: { anchor: pos }, scrollIntoView: true });
+			view.dispatch({
+				selection: { anchor: pos },
+				effects: EditorView.scrollIntoView(pos, { y: 'start', yMargin: 16 }),
+			});
 			view.focus();
 			break;
 		}

@@ -1,9 +1,23 @@
+html {
+	height: 100%;
+	overflow: hidden;
+}
+
 body {
+	height: 100%;
 	margin: 0;
-	padding: 10px;
+	padding: 0;
 	font-family: var(--vscode-font-family, sans-serif);
 	font-size: var(--vscode-font-size, 13px);
 	color: var(--vscode-foreground);
+}
+
+#mlp-sidebar-root {
+	box-sizing: border-box;
+	height: 100%;
+	padding: 10px;
+	overflow: auto;
+	--mlp-ui-scroll-size: 4px;
 }
 
 .mlp-section-title {
@@ -38,14 +52,11 @@ body {
 .mlp-card {
 	overflow: hidden;
 	cursor: pointer;
-	transition: border-color 0.1s ease, box-shadow 0.1s ease;
+	transition: border-color 0.1s ease;
 }
-.mlp-card:hover {
-	border-color: var(--mlp-ui-accent);
-}
+.mlp-card:hover,
 .mlp-card-selected {
 	border-color: var(--mlp-ui-accent);
-	box-shadow: 0 0 0 1px var(--mlp-ui-selected), inset 0 1px 0 var(--mlp-ui-reflection);
 }
 
 .mlp-card-head {
@@ -56,6 +67,8 @@ body {
 }
 
 .mlp-radio {
+	display: grid;
+	place-items: center;
 	flex: none;
 	width: 14px;
 	height: 14px;
@@ -65,8 +78,13 @@ body {
 }
 .mlp-card-selected .mlp-radio {
 	border-color: var(--mlp-ui-accent);
-	background:
-		radial-gradient(circle, var(--mlp-ui-accent) 0 4px, transparent 5px);
+}
+.mlp-card-selected .mlp-radio::after {
+	content: '';
+	width: 8px;
+	height: 8px;
+	border-radius: 50%;
+	background: var(--mlp-ui-accent);
 }
 
 .mlp-name {
@@ -82,7 +100,7 @@ body {
 	font-size: 0.72em;
 	font-weight: 700;
 	padding: 1px 6px;
-	border-radius: 999px;
+	border-radius: var(--mlp-ui-pill-radius);
 	color: var(--vscode-badge-foreground, var(--mlp-ui-ink));
 	background: var(--vscode-badge-background, var(--mlp-ui-selected));
 }
@@ -107,7 +125,7 @@ body {
 	height: 22px;
 	padding: 0;
 	border: none;
-	border-radius: 6px;
+	border-radius: var(--mlp-ui-control-radius);
 	background: transparent;
 	color: var(--vscode-icon-foreground, var(--vscode-foreground));
 	opacity: 0.75;
@@ -122,7 +140,7 @@ body {
 	outline: 1px solid var(--vscode-focusBorder, #007fd4);
 	outline-offset: -1px;
 }
-.mlp-action[aria-label="削除"]:hover {
+.mlp-action[data-action="delete"]:hover {
 	color: var(--vscode-errorForeground, #f14c4c);
 }
 
@@ -139,6 +157,15 @@ body {
 	mask-image: linear-gradient(to bottom, #000 130px, transparent 100%);
 }
 
+.mlp-preview iframe {
+	display: block;
+	width: calc(100% / 0.6);
+	height: calc(100% / 0.6);
+	border: 0;
+	transform: scale(0.6);
+	transform-origin: top left;
+}
+
 /* ── "+ New style" button ────────────────────────────────────────────────── */
 .mlp-new-style {
 	margin-top: 10px;
@@ -147,12 +174,12 @@ body {
 	background: var(--vscode-button-background, var(--mlp-ui-selected));
 	color: var(--vscode-button-foreground, var(--mlp-ui-ink));
 	border: 1px solid var(--mlp-ui-edge);
-	border-radius: 9px;
+	border-radius: var(--mlp-ui-pill-radius);
 	cursor: pointer;
 	font-size: 1em;
 }
 .mlp-new-style:hover {
-	background: var(--vscode-button-hoverBackground, var(--mlp-ui-hover));
+	background-color: var(--vscode-button-hoverBackground, var(--mlp-ui-hover));
 }
 
 /* ── Section separator ───────────────────────────────────────────────────
@@ -184,9 +211,10 @@ body {
 	width: 100%;
 	padding: 7px 8px;
 	color: var(--vscode-dropdown-foreground, var(--vscode-foreground));
-	background: var(--mlp-ui-input);
+	background: var(--mlp-ui-input-glass);
 	border: 1px solid var(--vscode-dropdown-border, var(--mlp-ui-line));
-	border-radius: 8px;
+	border-radius: var(--mlp-ui-control-radius);
+	box-shadow: var(--mlp-ui-input-shadow);
 	cursor: pointer;
 }
 .mlp-select:focus {

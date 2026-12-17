@@ -40,7 +40,7 @@ const ROOT = join(__dirname, '..', '..');
  * dark set is supplied so colors resolve to something assertable rather than to
  * the fallbacks.
  */
-export async function mountEditor(page: Page, text: string, locale = 'en'): Promise<void> {
+export async function mountEditor(page: Page, text: string, locale = 'en', styleSample = false): Promise<void> {
 	const script = readFileSync(join(ROOT, 'dist', 'webview-editor.js'), 'utf8');
 	const style = readFileSync(join(ROOT, 'media', 'webview-editor-theme.css'), 'utf8');
 	const uiStyle = readFileSync(join(ROOT, 'media', 'webview-ui.css'), 'utf8');
@@ -88,7 +88,7 @@ ${uiStyle}
 ${style}
 </style>
 </head>
-<body>
+<body${styleSample ? ' data-mlp-style-sample' : ''}>
 <div id="mlp-root"></div>
 <script>${HOST_STUB}
 window.mlpLocale = ${JSON.stringify(locale)};</script>
@@ -106,6 +106,7 @@ window.mlpLocale = ${JSON.stringify(locale)};</script>
 					baseUri: 'https://example.invalid/',
 					css: '',
 					codeTheme: 'dark-plus',
+					lineNumbers: true,
 				},
 			}),
 		);

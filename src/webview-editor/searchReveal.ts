@@ -2,6 +2,7 @@ import { StateEffect, StateField, type EditorState, type Extension } from '@code
 import { EditorView } from '@codemirror/view';
 import { getSearchQuery, openSearchPanel, searchPanelOpen } from '@codemirror/search';
 import { t } from '../shared/i18n';
+import { setControlIcon } from '../shared/controlIcons';
 
 /**
  * Makes a search match reveal the Markdown behind it.
@@ -276,6 +277,8 @@ function decorateSearchPanel(view: EditorView, panel: HTMLElement): void {
 	iconifyToggles(panel);
 	groupSearchRows(panel);
 	if (panel.querySelector('.mlp-search-toggle')) return;
+	const close = panel.querySelector<HTMLButtonElement>('button[name="close"]');
+	if (close) setControlIcon(close, 'close');
 	const toggle = document.createElement('button');
 	toggle.type = 'button';
 	toggle.className = 'mlp-search-toggle';

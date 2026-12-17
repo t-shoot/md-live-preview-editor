@@ -45,6 +45,9 @@ const en = {
 
 	'table.addRow': 'Add a row',
 	'table.addColumn': 'Add a column',
+	'table.actions': 'Table actions',
+	'table.deleteRow': 'Delete this row',
+	'table.deleteColumn': 'Delete this column',
 
 	'render.toggle.title': 'Render mode: show this as its rendered view again',
 	'render.toggle.aria': 'Switch back to rendered view',
@@ -65,6 +68,9 @@ const en = {
 	'sidebar.defaultEditor.default': 'Always the normal editor',
 	'sidebar.codeTheme': 'Code palette',
 	'sidebar.codeTheme.auto': 'Auto (follow VS Code)',
+	'sidebar.lineNumbers': 'Line numbers',
+	'sidebar.lineNumbers.show': 'Show',
+	'sidebar.lineNumbers.hide': 'Hide',
 	'sidebar.cssThemes': 'CSS Themes',
 	'sidebar.noStyles': 'No styles yet.',
 	'sidebar.pickHint': 'Click a card to apply it (only one can be active).',
@@ -159,6 +165,9 @@ const ja: Record<MessageKey, string> = {
 
 	'table.addRow': '行を追加',
 	'table.addColumn': '列を追加',
+	'table.actions': '表の操作',
+	'table.deleteRow': 'この行を削除',
+	'table.deleteColumn': 'この列を削除',
 
 	'render.toggle.title': 'レンダリングモード：表示済みの見た目に戻します',
 	'render.toggle.aria': '表示済みの見た目に戻す',
@@ -179,6 +188,9 @@ const ja: Record<MessageKey, string> = {
 	'sidebar.defaultEditor.default': '常に通常エディタ',
 	'sidebar.codeTheme': 'コード配色',
 	'sidebar.codeTheme.auto': '自動（VS Codeに追従）',
+	'sidebar.lineNumbers': '行番号',
+	'sidebar.lineNumbers.show': '表示',
+	'sidebar.lineNumbers.hide': '非表示',
 	'sidebar.cssThemes': 'CSSテーマ',
 	'sidebar.noStyles': 'スタイルがまだありません。',
 	'sidebar.pickHint': 'カードをクリックして適用（1つだけ選べます）。',

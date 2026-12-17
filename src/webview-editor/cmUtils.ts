@@ -33,6 +33,12 @@ export function cursorTouchesRange(state: EditorState, from: number, to: number)
 	return false;
 }
 
+export function isCodeFenceLineHidden(state: EditorState, first: number, last: number, number: number): boolean {
+	if (last <= first + 1) return false;
+	const line = state.doc.line(number);
+	return !cursorTouchesRange(state, line.from, line.to);
+}
+
 /**
  * Character-precise sibling of `cursorTouchesRange`, for an inline construct
  * that shares its line with unrelated content — a list item's marker, or an

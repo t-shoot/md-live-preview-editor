@@ -125,12 +125,18 @@ export function pickCodeTheme(): string {
 	return isLight ? DEFAULT_LIGHT_THEME : DEFAULT_DARK_THEME;
 }
 
-function findFences(document: vscode.TextDocument): FenceBlock[] {
+interface MarkdownLines {
+	lineCount: number;
+	lineText(line: number): string;
+	offset(line: number, column: number): number;
+}
+
+function findFences(document: MarkdownLines): FenceBlock[] {
 	const blocks: FenceBlock[] = [];
 	let open: { line: number; marker: string; lang: string } | null = null;
 
 	for (let i = 0; i < document.lineCount; i++) {
-		const lineText = document.lineAt(i).text;
+		const lineText = document.lineText(i);
 		const trimmed = lineText.trimStart();
 		const fenceMatch = /^(`{3,}|~{3,})\s*([\w#+.-]*)\s*$/.exec(trimmed);
 
@@ -143,8 +149,8 @@ function findFences(document: vscode.TextDocument): FenceBlock[] {
 
 		const closeMatch = /^(`{3,}|~{3,})\s*$/.exec(trimmed);
 		if (closeMatch && closeMatch[1][0] === open.marker[0] && closeMatch[1].length >= open.marker.length) {
-			const from = editorOffsetAt(document, new vscode.Position(open.line, 0));
-			const to = editorOffsetAt(document, new vscode.Position(i, lineText.length));
+			const from = document.offset(open.line, 0);
+			const to = document.offset(i, lineText.length);
 			if (i > open.line + 1) {
 				blocks.push({
 					from,
@@ -161,7 +167,31 @@ function findFences(document: vscode.TextDocument): FenceBlock[] {
 	return blocks;
 }
 
-export async function tokenizeDocument(document: vscode.TextDocument): Promise<CodeBlockTokens[]> {
+export function tokenizeDocument(document: vscode.TextDocument): Promise<CodeBlockTokens[]> {
+	return tokenizeMarkdown({
+		lineCount: document.lineCount,
+		lineText: line => document.lineAt(line).text,
+		offset: (line, column) => editorOffsetAt(document, new vscode.Position(line, column)),
+	});
+}
+
+/** Samples already use LF, like the editor's webview. */
+export function tokenizeSample(text: string): Promise<CodeBlockTokens[]> {
+	const lines = text.split('\n');
+	let nextOffset = 0;
+	const offsets = lines.map(line => {
+		const offset = nextOffset;
+		nextOffset += line.length + 1;
+		return offset;
+	});
+	return tokenizeMarkdown({
+		lineCount: lines.length,
+		lineText: line => lines[line],
+		offset: (line, column) => offsets[line] + column,
+	});
+}
+
+async function tokenizeMarkdown(document: MarkdownLines): Promise<CodeBlockTokens[]> {
 	const fences = findFences(document);
 	if (fences.length === 0) {
 		return [];
@@ -178,7 +208,7 @@ export async function tokenizeDocument(document: vscode.TextDocument): Promise<C
 
 		const lines: string[] = [];
 		for (let li = fence.contentStartLine; li <= fence.contentEndLine; li++) {
-			lines.push(document.lineAt(li).text);
+			lines.push(document.lineText(li));
 		}
 		const code = lines.join('\n');
 
@@ -194,16 +224,14 @@ export async function tokenizeDocument(document: vscode.TextDocument): Promise<C
 			let col = 0;
 			for (const token of tokenLines[li]) {
 				if (token.content.length > 0) {
-					const startPos = new vscode.Position(fence.contentStartLine + li, col);
-					const endPos = new vscode.Position(fence.contentStartLine + li, col + token.content.length);
 					const styleParts = [`color:${token.color ?? '#999999'}`];
 					const fontStyle = token.fontStyle ?? 0;
 					if (fontStyle & 1) styleParts.push('font-style:italic');
 					if (fontStyle & 2) styleParts.push('font-weight:bold');
 					if (fontStyle & 4) styleParts.push('text-decoration:underline');
 					tokens.push({
-						from: editorOffsetAt(document, startPos),
-						to: editorOffsetAt(document, endPos),
+					from: document.offset(fence.contentStartLine + li, col),
+					to: document.offset(fence.contentStartLine + li, col + token.content.length),
 						style: styleParts.join(';'),
 					});
 				}

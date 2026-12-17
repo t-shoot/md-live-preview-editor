@@ -10,6 +10,19 @@ html, body {
 	height: 100%;
 }
 
+[data-mlp-style-sample] .mlp-style-highlight {
+	outline: 2px solid var(--vscode-focusBorder, #007fd4) !important;
+	outline-offset: -2px;
+}
+
+[data-mlp-style-sample] .mlp-table-add-btn {
+	display: none;
+}
+
+[data-mlp-style-sample="thumbnail"] .cm-scroller {
+	scrollbar-width: none;
+}
+
 .cm-editor {
 	height: 100%;
 	/* Clips the floating search/replace panel (see the `.cm-panel.cm-search`
@@ -35,6 +48,65 @@ html, body {
 	overflow: auto;
 	font-family: inherit;
 	line-height: 1.7;
+}
+
+#mlp-root > .cm-editor > .cm-scroller > .cm-gutters {
+	border: 0;
+	background: var(--vscode-editorGutter-background, var(--vscode-editor-background));
+	color: var(--vscode-editorLineNumber-foreground, var(--vscode-descriptionForeground, #888));
+	font-family: var(--vscode-editor-font-family, monospace);
+}
+
+.cm-lineNumbers .cm-gutterElement {
+	padding-inline: 6px 8px;
+}
+
+.cm-lineNumbers .cm-activeLineGutter {
+	background: transparent;
+	color: var(--vscode-editorLineNumber-activeForeground, var(--vscode-editor-foreground));
+}
+
+.mlp-table-delete-menu {
+	position: fixed;
+	inset: auto;
+	margin: 0;
+	padding: 4px;
+	border: 1px solid var(--mlp-ui-edge);
+	border-top-color: var(--mlp-ui-rim);
+	border-left-color: var(--mlp-ui-side-rim);
+	border-radius: var(--mlp-ui-panel-radius);
+	background: var(--mlp-ui-glass);
+	color: var(--vscode-menu-foreground, var(--vscode-editor-foreground));
+	box-shadow: var(--mlp-ui-shadow);
+	backdrop-filter: var(--mlp-ui-blur);
+	font: var(--vscode-font-size, 13px)/1.4 var(--vscode-font-family, system-ui, sans-serif);
+}
+
+.mlp-table-delete-menu button {
+	display: block;
+	width: 100%;
+	padding: 4px 12px;
+	border: 0;
+	border-radius: var(--mlp-ui-control-radius);
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	text-align: start;
+	cursor: pointer;
+}
+
+.mlp-table-delete-menu button:disabled {
+	color: var(--vscode-disabledForeground, var(--vscode-descriptionForeground, #888));
+	cursor: default;
+}
+
+.mlp-table-delete-menu button:enabled:is(:hover, :focus-visible) {
+	background: var(--vscode-menu-selectionBackground, var(--mlp-ui-hover));
+	color: var(--vscode-menu-selectionForeground, var(--vscode-editor-foreground));
+}
+.mlp-table-delete-menu button:focus-visible {
+	outline: 1px solid var(--mlp-ui-accent);
+	outline-offset: -1px;
 }
 
 /* Fill the editor with responsive gutters: up to 120px on wide screens,
@@ -115,10 +187,9 @@ html, body {
 .cm-line.mlp-line-h6 {
 	font-weight: 700;
 	line-height: 1.3;
-	/* Explicit foreground so headings stay legible on any VS Code theme. A user
-	   CSS theme's `h1 { color }` has equal specificity and comes later, so it
-	   still overrides this. */
-	color: var(--vscode-editor-foreground);
+	/* Follow the reading column's theme, including dark CSS on a light host.
+	   A user CSS theme can still give an individual heading its own color. */
+	color: inherit;
 }
 /* NOTE: never use vertical `margin` on a `.cm-line` — nor on a block widget's
    root element (see `.mlp-block` below). CodeMirror measures every such box
@@ -180,9 +251,9 @@ html, body {
 .mlp-heading-fold-toggle,
 .mlp-heading-fold-placeholder {
 	border: 0;
-	border-radius: 3px;
+	border-radius: var(--mlp-ui-pill-radius);
 	background: transparent;
-	color: var(--vscode-editor-foreground);
+	color: inherit;
 	cursor: pointer;
 }
 .mlp-heading-fold-placeholder {
@@ -190,6 +261,7 @@ html, body {
 	padding: 0 0.25em;
 	font: inherit;
 	line-height: 1;
+	background: var(--mlp-ui-input-glass);
 }
 .mlp-heading-fold-toggle:hover,
 .mlp-heading-fold-toggle:focus-visible,
@@ -263,15 +335,19 @@ html, body {
 	background: var(--vscode-textCodeBlock-background, rgba(127, 127, 127, 0.09));
 	border-radius: 0 0 var(--mlp-ui-block-radius) var(--mlp-ui-block-radius);
 }
-.mlp-code-scrollbar::-webkit-scrollbar { height: 10px; }
-.mlp-code-scrollbar::-webkit-scrollbar-thumb {
-	background: var(--vscode-scrollbarSlider-background, rgba(127, 127, 127, 0.4));
-	border: 2px solid transparent;
-	border-radius: 6px;
-	background-clip: padding-box;
-}
-.mlp-code-scrollbar::-webkit-scrollbar-thumb:hover {
-	background-color: var(--vscode-scrollbarSlider-hoverBackground, rgba(127, 127, 127, 0.6));
+@media (forced-colors: none) {
+	body:not(.vscode-high-contrast, .vscode-high-contrast-light) .mlp-code-scrollbar {
+		scrollbar-color: auto;
+		&::-webkit-scrollbar { height: 10px; }
+		&::-webkit-scrollbar-thumb {
+			background: var(--mlp-ui-scroll-thumb);
+			border: 2px solid transparent;
+			border-radius: var(--mlp-ui-pill-radius);
+			background-clip: padding-box;
+		}
+		&::-webkit-scrollbar-thumb:hover { background-color: var(--mlp-ui-scroll-hover); }
+		&::-webkit-scrollbar-thumb:active { background-color: var(--mlp-ui-scroll-active); }
+	}
 }
 .mlp-code-scrollbar[data-overflow="true"] { display: block; }
 .mlp-code-scrollbar-width { height: 1px; }
@@ -450,14 +526,14 @@ html, body {
 	   Code's own checkbox control fills the box (`--vscode-checkbox-background`)
 	   in addition to bordering it, which gives it enough visual weight to read
 	   as a checkbox at a glance; match that here instead of leaving it hollow. */
-	background: var(--vscode-checkbox-background, rgba(127, 127, 127, 0.2));
+	background: var(--vscode-checkbox-background, var(--mlp-ui-input-glass));
 	border: 1.5px solid var(--vscode-checkbox-border, #8a8a8a);
 	border-radius: 3px;
 	cursor: pointer;
 	position: relative;
 }
 .mlp-checkbox-checked {
-	background: var(--vscode-textLink-foreground, #4a9eff);
+	background-color: var(--vscode-textLink-foreground, #4a9eff);
 	border-color: var(--vscode-textLink-foreground, #4a9eff);
 }
 .mlp-checkbox-checked::after {
@@ -720,9 +796,9 @@ html, body {
 	   with the glyph and left the bar looking like a scrollbar. The bar only has
 	   to show how far the target extends; the `+` carries the meaning. */
 	color: var(--vscode-descriptionForeground, var(--vscode-editor-foreground, #ccc));
-	background: rgba(127, 127, 127, 0.12);
+	background: var(--mlp-ui-input-glass);
 	border: none;
-	border-radius: 3px;
+	border-radius: var(--mlp-ui-pill-radius);
 	user-select: none;
 	-webkit-user-select: none;
 }
@@ -760,13 +836,16 @@ html, body {
 .mlp-table-add-btn:focus-visible {
 	opacity: 1;
 	color: var(--vscode-button-secondaryForeground, var(--vscode-editor-foreground, #ccc));
-	background: rgba(127, 127, 127, 0.28);
+	background: var(--mlp-ui-hover);
 }
 .mlp-table-add-btn:focus-visible {
 	outline: 1px solid var(--vscode-focusBorder, #0078d4);
 	outline-offset: 1px;
 }
 table.mlp-table {
+	/* Markdown themes may use display:block to scroll static HTML tables.
+	   The editor's wrapper handles that layout; keep the cells in a table grid. */
+	display: table;
 	/* 14px with the default 15px prose size; scale with larger user settings. */
 	font-size: calc(1em * 14 / 15);
 	border-collapse: separate;
@@ -830,7 +909,7 @@ table.mlp-table tr:last-child > :last-child { border-bottom-right-radius: 5px; }
    row grows taller instead of the table growing wider — and `overflow-wrap`
    breaks a long unbroken run (a URL) that has no space to wrap at, which would
    otherwise spill past the cell's edge. */
-table.mlp-table .mlp-table-cell-selected {
+table.mlp-table .mlp-table-cell-selected:not(.mlp-table-cell-editing) {
 	outline: 1px solid var(--vscode-focusBorder, #0078d4);
 	outline-offset: -1px;
 	background-color: var(--vscode-list-inactiveSelectionBackground, rgba(127, 127, 127, 0.12));
@@ -911,6 +990,10 @@ table.mlp-table img.mlp-table-image {
 	cursor: pointer;
 	color: var(--vscode-descriptionForeground, var(--vscode-editor-foreground));
 	padding-right: 3em;
+	border-radius: var(--mlp-ui-control-radius);
+}
+.mlp-frontmatter-details summary:is(:hover, :focus-visible) {
+	background: var(--mlp-ui-hover);
 }
 table.mlp-frontmatter {
 	border-collapse: collapse;
@@ -1150,7 +1233,7 @@ table.mlp-frontmatter td pre {
 	border-color: var(--mlp-ui-edge);
 	border-top-color: var(--mlp-ui-rim);
 	border-left-color: var(--mlp-ui-side-rim);
-	border-radius: 6px;
+	border-radius: var(--mlp-ui-pill-radius);
 	box-shadow: var(--mlp-ui-control-shadow);
 	backdrop-filter: var(--mlp-ui-blur);
 	-webkit-backdrop-filter: var(--mlp-ui-blur);
@@ -1160,7 +1243,7 @@ table.mlp-frontmatter td pre {
 .mlp-copy-code-btn:hover,
 .mlp-mermaid-btn:hover {
 	color: var(--mlp-ui-control-ink);
-	background: var(--mlp-ui-hover);
+	background-color: var(--mlp-ui-hover);
 }
 .mlp-mermaid-btn:focus-visible {
 	outline: 1px solid var(--vscode-focusBorder, #007fd4);
@@ -1210,15 +1293,15 @@ table.mlp-frontmatter td pre {
 	   wrapped wherever they happened to run out of space. */
 	width: 38em !important;
 	max-width: calc(100% - 40px) !important;
-	/* Symmetric horizontal insets: 28px each side clears the chevron on the left
-	   and the close button on the right, each of which is 4px in and 20px wide. */
+	/* Symmetric 28px insets clear the chevron and close button, which sit
+	   4px in from the panel edges. */
 	padding: 4px 28px !important;
 	background: var(--mlp-ui-glass) !important;
 	color: var(--mlp-ui-ink) !important;
 	border: 1px solid var(--mlp-ui-edge) !important;
 	border-top-color: var(--mlp-ui-rim) !important;
 	border-left-color: var(--mlp-ui-side-rim) !important;
-	border-radius: 16px !important;
+	border-radius: var(--mlp-ui-panel-radius) !important;
 	box-shadow: var(--mlp-ui-shadow) !important;
 	backdrop-filter: var(--mlp-ui-blur);
 	-webkit-backdrop-filter: var(--mlp-ui-blur);
@@ -1337,7 +1420,7 @@ table.mlp-frontmatter td pre {
 	color: var(--vscode-input-foreground, inherit) !important;
 	background: var(--mlp-ui-input-glass) !important;
 	border: 1px solid var(--vscode-input-border, var(--mlp-ui-line)) !important;
-	border-radius: 9px !important;
+	border-radius: var(--mlp-ui-control-radius) !important;
 	box-shadow: var(--mlp-ui-input-shadow);
 	outline: none !important;
 	vertical-align: middle !important;
@@ -1367,7 +1450,8 @@ table.mlp-frontmatter td pre {
 	outline-offset: -1px !important;
 }
 
-.cm-search .cm-button {
+.cm-search .cm-button,
+.cm-dialog .cm-button {
 	font: inherit !important;
 	font-size: 11px !important;
 	line-height: 1 !important;
@@ -1377,14 +1461,14 @@ table.mlp-frontmatter td pre {
 	margin: 0 !important;
 	padding: 6px 8px !important;
 	color: var(--mlp-ui-ink) !important;
-	background: var(--mlp-ui-hover) !important;
-	background-image: none !important;
-	border: 1px solid var(--vscode-button-border, transparent) !important;
-	border-radius: 7px !important;
+	background: var(--mlp-ui-input-glass) !important;
+	border: 1px solid var(--mlp-ui-edge) !important;
+	border-radius: var(--mlp-ui-control-radius) !important;
 	cursor: pointer;
 }
-.cm-search .cm-button:hover {
-	background: color-mix(in srgb, var(--mlp-ui-ink) 16%, transparent) !important;
+.cm-search .cm-button:hover,
+.cm-dialog .cm-button:hover {
+	background-color: var(--mlp-ui-hover) !important;
 }
 .cm-search .cm-button.mlp-search-navigation {
 	width: 22px;
@@ -1402,7 +1486,8 @@ table.mlp-frontmatter td pre {
 .cm-search .cm-button:active {
 	background-image: none !important;
 }
-.cm-search .cm-button:focus-visible {
+.cm-search .cm-button:focus-visible,
+.cm-dialog .cm-button:focus-visible {
 	outline: 1px solid var(--vscode-focusBorder, #007fd4) !important;
 	outline-offset: -1px !important;
 }
@@ -1426,7 +1511,7 @@ table.mlp-frontmatter td pre {
 	padding: 0 4px !important;
 	white-space: nowrap !important;
 	border: 1px solid transparent;
-	border-radius: 6px;
+	border-radius: var(--mlp-ui-control-radius);
 	color: var(--mlp-ui-soft);
 	cursor: pointer;
 	user-select: none;
@@ -1477,33 +1562,22 @@ table.mlp-frontmatter td pre {
 	align-items: center;
 	justify-content: center;
 	padding: 0 !important;
-	width: 20px !important;
-	font-size: 14px !important;
-	line-height: 1 !important;
+	width: 22px !important;
 	color: var(--vscode-icon-foreground, inherit) !important;
 	background: transparent !important;
 	border: none !important;
 	cursor: pointer;
 }
-/* The `×` is drawn into a square of its own, so hovering highlights a button
-   rather than the full-height strip the element now spans. */
-.cm-search button[name='close']::before {
-	content: '×';
-	display: flex;
-	align-items: center;
-	justify-content: center;
+/* Center the strokes in a square hover area, independent of font metrics. */
+.cm-search button[name='close'] > svg {
+	display: block;
 	box-sizing: border-box;
-	width: 20px;
-	height: 20px;
+	width: 22px;
+	height: 22px;
+	padding: 3px;
 	border-radius: 6px;
 }
-.cm-search button[name='close'] {
-	font-size: 0 !important; /* hides the library's own text node */
-}
-.cm-search button[name='close']::before {
-	font-size: 14px;
-}
-.cm-search button[name='close']:hover::before {
+.cm-search button[name='close']:hover > svg {
 	background: var(--mlp-ui-hover);
 }
 .cm-search button[name='close']:focus-visible {

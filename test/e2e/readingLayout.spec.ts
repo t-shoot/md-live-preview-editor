@@ -1,5 +1,7 @@
 import { test, expect } from '@playwright/test';
-import { editTableCell, mountEditor } from './harness';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { editTableCell, mountEditor, postToWebview } from './harness';
 
 for (const width of [1920, 1200, 360]) {
 	test(`reading column fits ${width}px and remains editable`, async ({ page }) => {
@@ -8,7 +10,8 @@ for (const width of [1920, 1200, 360]) {
 		const metrics = await page.locator('.cm-content').evaluate((el) => {
 			const style = getComputedStyle(el);
 			const rect = el.getBoundingClientRect();
-			return { width: rect.width, contentWidth: rect.width - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight), left: rect.left, right: rect.right, font: style.fontFamily, size: parseFloat(style.fontSize), viewport: innerWidth, pageWidth: document.documentElement.scrollWidth };
+			const lineNumbersWidth = el.parentElement!.querySelector('.cm-gutters')!.getBoundingClientRect().width;
+			return { width: rect.width, contentWidth: rect.width - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight), left: rect.left, right: rect.right, lineNumbersWidth, font: style.fontFamily, size: parseFloat(style.fontSize), viewport: innerWidth, pageWidth: document.documentElement.scrollWidth };
 		});
 		expect(metrics.size).toBe(15);
 		expect(metrics.font).toContain('Yu Gothic UI');
@@ -16,8 +19,8 @@ for (const width of [1920, 1200, 360]) {
 		expect(metrics.left).toBeGreaterThanOrEqual(0);
 		const gutter = Math.min(120, Math.max(16, width * 0.0625));
 		expect(metrics.width - metrics.contentWidth).toBeCloseTo(2 * gutter, 0);
-		if (width >= 1200) expect(metrics.width).toBeGreaterThan(width - 20);
-		expect(Math.abs((metrics.left + metrics.right) / 2 - metrics.viewport / 2)).toBeLessThanOrEqual(10);
+		if (width >= 1200) expect(metrics.width).toBeGreaterThan(width - metrics.lineNumbersWidth - 20);
+		expect(Math.abs((metrics.left + metrics.right) / 2 - (metrics.viewport + metrics.lineNumbersWidth) / 2)).toBeLessThanOrEqual(10);
 		expect(metrics.pageWidth).toBeLessThanOrEqual(metrics.viewport);
 		const cell = page.locator('[data-mlp-row="1"][data-mlp-col="0"]');
 		const before = await cell.evaluate(el => ({
@@ -36,5 +39,48 @@ for (const width of [1920, 1200, 360]) {
 		await page.keyboard.type('編集');
 		await expect(page.locator('.cm-line', { hasText: '最後の段落。編集' })).toBeVisible();
 		await page.screenshot({ path: `test-results/reading-layout-${width}.png` });
+	});
+}
+
+for (const width of [360, 1100]) for (const host of ['dark', 'light']) {
+	test(`GitHub Like headings stay readable and table cells fill their frame at ${width}px on ${host}`, async ({ page }) => {
+		await page.setViewportSize({ width, height: 700 });
+		await mountEditor(page, 'Intro\n\n# Heading\n\n## Subheading\n\n| A | B | C |\n| --- | --- | --- |\n| one | two | three |\n\nAfter.\n');
+		await page.evaluate(host => {
+			document.body.className = `vscode-${host}`;
+			document.documentElement.style.setProperty('--vscode-editor-foreground', host === 'light' ? '#222222' : '#dddddd');
+			document.documentElement.style.setProperty('--vscode-editor-background', host === 'light' ? '#ffffff' : '#181818');
+		}, host);
+		await postToWebview(page, { type: 'applyCss', css: readFileSync(join(__dirname, '../../media/sample-styles/github-like.css'), 'utf8') });
+		for (const heading of await page.locator('.mlp-line-h1, .mlp-line-h2, .mlp-heading-fold-toggle').all()) {
+			await expect(heading).toHaveCSS('color', 'rgb(240, 246, 252)');
+		}
+		const table = page.locator('.mlp-table');
+		const expectGrid = async () => {
+			const geometry = await table.evaluate(el => {
+				const frame = el.getBoundingClientRect();
+				return {
+					frame: frame.width,
+					rows: Array.from(el.querySelectorAll('tr'), row => row.getBoundingClientRect().width),
+					right: frame.right,
+				};
+			});
+			for (const row of geometry.rows) expect(row).toBeCloseTo(geometry.frame - 2, 0);
+			expect(geometry.right).toBeLessThanOrEqual(width);
+		};
+		await expectGrid();
+		const cell = table.locator('td').first();
+		await editTableCell(cell);
+		await expect(cell).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+		await expect(cell).toHaveCSS('outline-width', '2px');
+		await expect(cell.locator('.cm-content')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+		await expect(page.locator('#mlp-root > .cm-editor > .cm-scroller > .cm-content')).toHaveCSS('background-color', 'rgb(13, 17, 23)');
+		await cell.locator('.cm-content').press('End');
+		await page.keyboard.type(' edited');
+		await expectGrid();
+		await page.keyboard.press('Control+Enter');
+		await expect(cell).toHaveText('one edited');
+		await expectGrid();
+		await page.screenshot({ path: `test-results/github-table-${host}-${width}.png` });
 	});
 }

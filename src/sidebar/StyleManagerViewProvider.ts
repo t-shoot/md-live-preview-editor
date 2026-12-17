@@ -1,8 +1,11 @@
 import * as vscode from 'vscode';
-import type { HostToSidebarMessage, SidebarSettings, SidebarToHostMessage, ThemeKind } from '../shared/messages';
+import type { HostToSidebarMessage, SidebarSettings, SidebarToHostMessage } from '../shared/messages';
 import { StyleStore } from './styleStore';
 import { StylePreviewController } from './StylePreviewController';
 import { escapeAttribute } from '../shared/i18n';
+import { styleSample } from '../shared/styleSample';
+import { buildEditorWebviewHtml, editorWebviewAssets, editorWebviewNonce } from '../editor/editorWebviewHtml';
+import { tokenizeSample } from '../editor/shikiHost';
 
 const CONFIG_SECTION = 'mdLivePreview';
 
@@ -10,6 +13,8 @@ export class StyleManagerViewProvider implements vscode.WebviewViewProvider {
 	static readonly viewType = 'mdLivePreview.styleManager';
 
 	private view: vscode.WebviewView | undefined;
+	private revision = 0;
+	private readonly sample = styleSample(vscode.env.language);
 	private readonly preview: StylePreviewController;
 
 	constructor(
@@ -30,6 +35,7 @@ export class StyleManagerViewProvider implements vscode.WebviewViewProvider {
 				}
 			}),
 			vscode.window.onDidChangeActiveColorTheme(() => void this.pushStyles()),
+			styleStore.onDidChangeLineNumbers(() => void this.pushStyles()),
 		);
 	}
 
@@ -87,6 +93,9 @@ export class StyleManagerViewProvider implements vscode.WebviewViewProvider {
 					.getConfiguration(CONFIG_SECTION)
 					.update(message.key, message.value, vscode.ConfigurationTarget.Global);
 				break;
+			case 'setLineNumbers':
+				await this.styleStore.setLineNumbers(message.enabled);
+				break;
 		}
 	}
 
@@ -111,31 +120,23 @@ export class StyleManagerViewProvider implements vscode.WebviewViewProvider {
 		return {
 			defaultEditor: config.get<string>('defaultEditor', 'prompt'),
 			codeTheme: config.get<string>('codeTheme', 'auto'),
+			lineNumbers: this.styleStore.getLineNumbers(),
 		};
 	}
 
-	private getThemeKind(): ThemeKind {
-		switch (vscode.window.activeColorTheme.kind) {
-			case vscode.ColorThemeKind.Light:
-				return 'vscode-light';
-			case vscode.ColorThemeKind.HighContrast:
-			case vscode.ColorThemeKind.HighContrastLight:
-				return 'vscode-high-contrast';
-			default:
-				return 'vscode-dark';
-		}
-	}
-
 	private async pushStyles(): Promise<void> {
-		if (!this.view) return;
-		const styles = await this.styleStore.listEntries();
+		const view = this.view;
+		if (!view) return;
+		const revision = ++this.revision;
+		const [styles, blocks] = await Promise.all([this.styleStore.listEntries(), tokenizeSample(this.sample)]);
+		if (this.view !== view || this.revision !== revision) return;
 		const msg: HostToSidebarMessage = {
 			type: 'init',
 			styles,
 			settings: this.getSettings(),
-			themeKind: this.getThemeKind(),
+			sample: { text: this.sample, blocks },
 		};
-		void this.view.webview.postMessage(msg);
+		void view.webview.postMessage(msg);
 	}
 
 	private buildHtml(webview: vscode.Webview): string {
@@ -148,33 +149,35 @@ export class StyleManagerViewProvider implements vscode.WebviewViewProvider {
 		const styleUri = webview.asWebviewUri(
 			vscode.Uri.joinPath(this.context.extensionUri, 'media', 'webview-sidebar-style.css'),
 		);
-		const nonce = getNonce();
+		const nonce = editorWebviewNonce();
+		const assets = editorWebviewAssets(this.context.extensionUri, webview);
+		const thumbnailAssets = {
+			__MLP_SCRIPT__: { url: assets.script, type: 'text/javascript' },
+			__MLP_UI_STYLE__: { url: assets.uiStyle, type: 'text/css' },
+			__MLP_EDITOR_STYLE__: { url: assets.editorStyle, type: 'text/css' },
+		};
+		const thumbnailHtml = buildEditorWebviewHtml(webview, {
+			...assets, script: '__MLP_SCRIPT__', uiStyle: '__MLP_UI_STYLE__', editorStyle: '__MLP_EDITOR_STYLE__',
+		}, { mode: 'thumbnail', nonce });
 
 		return `<!DOCTYPE html>
 <html lang="${escapeAttribute(vscode.env.language)}">
 <head>
 	<meta charset="UTF-8" />
-	<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${webview.cspSource} 'unsafe-inline'; script-src 'nonce-${nonce}';" />
+	<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${webview.cspSource} blob: 'unsafe-inline'; script-src 'nonce-${nonce}'; frame-src 'self'; img-src ${webview.cspSource} https: data:; connect-src ${webview.cspSource};" />
 	<link rel="stylesheet" href="${uiStyleUri}" />
 	<link rel="stylesheet" href="${styleUri}" />
-	<title>CSS Themes</title>
+	<title>${escapeAttribute(vscode.l10n.t('Settings & Themes'))}</title>
 </head>
 <body>
 	<div id="mlp-sidebar-root"></div>
 	<script nonce="${nonce}">
 		window.mlpLocale = ${JSON.stringify(vscode.env.language)};
+		window.mlpThumbnailHtml = ${JSON.stringify(thumbnailHtml).replace(/</g, '\\u003c')};
+		window.mlpThumbnailAssets = ${JSON.stringify(thumbnailAssets)};
 	</script>
 	<script nonce="${nonce}" src="${scriptUri}"></script>
 </body>
 </html>`;
 	}
-}
-
-function getNonce(): string {
-	let text = '';
-	const possible = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
-	for (let i = 0; i < 32; i++) {
-		text += possible.charAt(Math.floor(Math.random() * possible.length));
-	}
-	return text;
 }

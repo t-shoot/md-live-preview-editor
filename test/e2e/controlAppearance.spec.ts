@@ -155,7 +155,11 @@ test('outline, theme cards, badges and actions use their VS Code theme colors', 
 		await page.setContent(`<style>${palette}${readFileSync(join(ROOT, 'media/webview-ui.css'), 'utf8')}${readFileSync(join(ROOT, `media/webview-${view}-style.css`), 'utf8')}</style><div id="mlp-${view}-root"></div>`);
 		await page.evaluate(() => {
 			(window as any).mlpLocale = 'en';
-			(window as any).acquireVsCodeApi = () => ({ postMessage: () => {} });
+			(window as any).mlpThumbnailAssets = {};
+			(window as any).mlpThumbnailHtml = '<!doctype html>';
+			const messages: unknown[] = [];
+			(window as any).__posted = messages;
+			(window as any).acquireVsCodeApi = () => ({ postMessage: (message: unknown) => messages.push(message) });
 		});
 		await page.addScriptTag({ content: readFileSync(join(ROOT, `dist/webview-${view}.js`), 'utf8') });
 		if (view === 'outline') {
@@ -164,9 +168,19 @@ test('outline, theme cards, badges and actions use their VS Code theme colors', 
 			await item.hover();
 			await expect(item).toHaveCSS('background-color', 'rgb(212, 198, 229)');
 			await expect(item).toHaveCSS('color', 'rgb(52, 36, 78)');
+			await expect(page.locator('#mlp-outline-root')).toHaveCSS('background-image', 'none');
+			await expect(item).toHaveCSS('background-image', 'none');
 		} else {
-			await postToWebview(page, { type: 'init', styles: [{ id: 'default', name: 'Default', enabled: true, css: '' }], settings: { defaultEditor: 'prompt', codeTheme: 'auto' }, themeKind: 'vscode-light' });
+			await postToWebview(page, { type: 'init', styles: [{ id: 'default', name: 'Default', enabled: true, css: '' }], settings: { defaultEditor: 'prompt', codeTheme: 'auto', lineNumbers: true }, sample: { text: '# Preview', blocks: [] } });
+			const lineNumbers = page.getByRole('combobox', { name: 'Line numbers' });
+			await expect(lineNumbers).toHaveValue('show');
+			await lineNumbers.selectOption('hide');
+			expect(await page.evaluate(() => (window as any).__posted.at(-1))).toEqual({ type: 'setLineNumbers', enabled: false });
 			await expect(page.locator('.mlp-card-selected')).toHaveCSS('border-color', 'rgb(110, 77, 155)');
+			await expect(page.locator('.mlp-card-selected')).toHaveCSS('box-shadow', 'none');
+			await expect(page.locator('#mlp-sidebar-root')).toHaveCSS('background-image', 'none');
+			await expect(page.locator('.mlp-settings')).toHaveCSS('background-image', 'none');
+			await expect(page.locator('.mlp-settings')).toHaveCSS('backdrop-filter', /blur/);
 			await expect(page.locator('.mlp-badge')).toHaveCSS('background-color', 'rgb(114, 76, 144)');
 			await expect(page.locator('.mlp-badge')).toHaveCSS('color', 'rgb(255, 241, 255)');
 			const action = page.locator('.mlp-new-style');

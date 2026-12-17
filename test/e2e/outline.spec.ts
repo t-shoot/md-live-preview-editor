@@ -40,7 +40,7 @@ async function mountOutline(page: Page, theme = 'dark'): Promise<void> {
 }
 
 for (const [width, theme] of [[220, 'dark'], [260, 'light'], [360, 'high-contrast']] as const) {
-	test(`outline uses E's hierarchy and F's current row at ${width}px in ${theme}`, async ({ page }) => {
+	test(`outline keeps its hierarchy and uses rounded selection at ${width}px in ${theme}`, async ({ page }) => {
 		await page.setViewportSize({ width, height: 160 });
 		await mountOutline(page, theme);
 		await expect(page.locator('.mlp-outline-level-label')).toHaveText(['H1', 'H2', 'H3', 'H2', 'H4', 'H6']);
@@ -48,6 +48,10 @@ for (const [width, theme] of [[220, 'dark'], [260, 'light'], [360, 'high-contras
 		await expect(page.locator('.mlp-outline-list')).toHaveCSS('box-shadow', 'none');
 		await expect(page.locator('.mlp-outline-list')).toHaveCSS('border-radius', '0px');
 		await expect(page.locator('body')).toHaveCSS('padding', '0px');
+		await expect(page.locator('.mlp-outline-jump').first()).toHaveCSS('font-size', '12px');
+		for (const row of await page.locator('.mlp-outline-item').all()) {
+			expect((await row.boundingBox())!.height).toBe(24);
+		}
 		await expect(page.locator('#mlp-outline-root')).toHaveCSS('overflow-y', 'auto');
 		const scrolling = await page.locator('#mlp-outline-root').evaluate(el => ({
 			inside: el.scrollHeight > el.clientHeight,
@@ -59,7 +63,7 @@ for (const [width, theme] of [[220, 'dark'], [260, 'light'], [360, 'high-contras
 		await selected.click();
 		const row = page.locator('.mlp-outline-current');
 		await expect(row).toHaveCount(1);
-		await expect(row).toHaveCSS('border-radius', '5px');
+		await expect(row).toHaveCSS('border-radius', '8px');
 		await expect(selected).toHaveAttribute('aria-current', 'location');
 		await selected.focus();
 		await page.keyboard.press('Enter');

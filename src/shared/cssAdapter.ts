@@ -14,6 +14,9 @@
  * Only selectors are rewritten; declaration blocks pass through untouched.
  */
 
+// Match the base theme's specificity without styling the editor inside a table cell.
+const READING_COLUMN = ':where(#mlp-root) > .cm-editor > :where(.cm-scroller) > .cm-content';
+
 const ELEMENT_MAP: Record<string, string> = {
 	// Block elements → their `.cm-line` representation.
 	h1: '.cm-line.mlp-line-h1',
@@ -31,9 +34,8 @@ const ELEMENT_MAP: Record<string, string> = {
 	hr: '.mlp-hr',
 	// Inline code (the `pre code` sequence is handled before this) → our span.
 	code: '.mlp-inline-code',
-	// The reading column stands in for `body`. Match the base theme's specificity
-	// (`.cm-editor .cm-content`) so a later-injected user rule can override it.
-	body: '.cm-editor .cm-content',
+	// The reading column stands in for `body`.
+	body: READING_COLUMN,
 };
 
 // Tags we render for real and therefore leave alone: a, strong, em, del,
@@ -64,7 +66,7 @@ function transformSelector(selector: string): string {
 	const standaloneBody = /^body((?:\.[\w-]+)*)$/i.exec(s);
 	if (standaloneBody) {
 		const themeClasses = standaloneBody[1];
-		return themeClasses ? `body${themeClasses} .cm-editor .cm-content` : '.cm-editor .cm-content';
+		return themeClasses ? `body${themeClasses} ${READING_COLUMN}` : READING_COLUMN;
 	}
 	// Sequences first: `pre code` targets the code text *inside* the block. In HTML
 	// that <code> is a child of <pre> and typically resets its own background to
@@ -83,7 +85,7 @@ function transformSelector(selector: string): string {
 		.join('');
 }
 
-function transformSelectorList(selectorList: string): string {
+export function transformSelectorList(selectorList: string): string {
 	return selectorList
 		.split(',')
 		.map((sel) => {

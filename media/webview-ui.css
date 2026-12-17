@@ -1,7 +1,10 @@
-/* Liquid Notes material study supplied by the user. Recreated for the
-   extension's existing controls; no external fonts, images or scripts. */
+/* Shared Liquid Notes material for the extension's controls. */
 :root, body {
 	--mlp-ui-block-radius: 6px;
+	--mlp-ui-control-radius: 8px;
+	--mlp-ui-card-radius: 12px;
+	--mlp-ui-panel-radius: 16px;
+	--mlp-ui-pill-radius: 999px;
 	--mlp-ui-ink: var(--vscode-editorWidget-foreground, var(--vscode-foreground, var(--vscode-editor-foreground, CanvasText)));
 	--mlp-ui-soft: var(--vscode-descriptionForeground, var(--mlp-ui-ink));
 	--mlp-ui-control-ink: var(--vscode-icon-foreground, var(--mlp-ui-ink));
@@ -9,17 +12,16 @@
 	--mlp-ui-active-ink: var(--vscode-list-inactiveSelectionForeground, var(--mlp-ui-ink));
 	--mlp-ui-edge: var(--vscode-editorWidget-border, var(--vscode-panel-border, color-mix(in srgb, var(--mlp-ui-ink) 20%, transparent)));
 	--mlp-ui-light: var(--mlp-ui-ink);
-	--mlp-ui-rim: var(--mlp-ui-edge);
-	--mlp-ui-side-rim: var(--mlp-ui-edge);
-	--mlp-ui-reflection: color-mix(in srgb, var(--mlp-ui-light) 15%, transparent);
+	--mlp-ui-rim: color-mix(in srgb, var(--mlp-ui-edge) 77%, var(--mlp-ui-light));
+	--mlp-ui-side-rim: color-mix(in srgb, var(--mlp-ui-edge) 90%, var(--mlp-ui-light));
 	--mlp-ui-glint: color-mix(in srgb, var(--mlp-ui-light) 7%, transparent);
 	--mlp-ui-base: var(--vscode-editorWidget-background, var(--vscode-editor-background, Canvas));
-	/* A uniform translucent surface, without a bright upper-left reflection. */
-	--mlp-ui-glass: color-mix(in srgb, var(--mlp-ui-base) 58%, transparent);
+	--mlp-ui-glass: color-mix(in srgb, var(--mlp-ui-base) 64%, transparent);
 	--mlp-ui-shadow-color: var(--vscode-widget-shadow, color-mix(in srgb, var(--vscode-editor-background, Canvas) 35%, transparent));
 	--mlp-ui-control-shadow: inset 0 0 0 1px var(--mlp-ui-glint);
-	--mlp-ui-shadow: 0 10px 28px var(--mlp-ui-shadow-color), 0 2px 5px var(--mlp-ui-shadow-color), var(--mlp-ui-control-shadow);
-	--mlp-ui-blur: blur(12px) saturate(1.35);
+	--mlp-ui-shadow: 0 6px 18px var(--mlp-ui-shadow-color), var(--mlp-ui-control-shadow);
+	--mlp-ui-blur: blur(16px) saturate(1.35);
+	--mlp-ui-card-blur: blur(8px) saturate(1.2);
 	--mlp-ui-hover: var(--vscode-toolbar-hoverBackground, color-mix(in srgb, var(--mlp-ui-ink) 9%, transparent));
 	--mlp-ui-selected: var(--vscode-list-inactiveSelectionBackground, color-mix(in srgb, var(--mlp-ui-accent) 17%, transparent));
 	--mlp-ui-input: color-mix(in srgb, var(--vscode-input-background, var(--mlp-ui-base)) 32%, transparent);
@@ -28,6 +30,9 @@
 	--mlp-ui-input-glass: var(--mlp-ui-input);
 	--mlp-ui-input-shadow: inset 0 0 0 1px var(--mlp-ui-glint);
 	--mlp-ui-line: color-mix(in srgb, var(--mlp-ui-ink) 12%, transparent);
+	--mlp-ui-scroll-thumb: color-mix(in srgb, var(--vscode-scrollbarSlider-background, #888) 55%, transparent);
+	--mlp-ui-scroll-hover: var(--vscode-scrollbarSlider-hoverBackground, rgba(127, 127, 127, 0.6));
+	--mlp-ui-scroll-active: var(--vscode-scrollbarSlider-activeBackground, rgba(127, 127, 127, 0.8));
 }
 
 /* Light themes reflect their canvas, rather than adding dark highlights. */
@@ -35,18 +40,32 @@ body.vscode-light {
 	--mlp-ui-light: var(--vscode-editor-background, Canvas);
 }
 
-/* Sidebar surfaces share the floating editor controls' material. Each view
-   keeps its own layout and existing DOM. */
+/* Keep the side panels close to their background, with the same light rim as
+   floating controls but without their drop shadow. */
 .mlp-settings,
 .mlp-card {
 	background: var(--mlp-ui-glass);
 	border: 1px solid var(--mlp-ui-edge);
 	border-top-color: var(--mlp-ui-rim);
 	border-left-color: var(--mlp-ui-side-rim);
-	border-radius: 14px;
-	box-shadow: var(--mlp-ui-shadow);
-	backdrop-filter: var(--mlp-ui-blur);
-	-webkit-backdrop-filter: var(--mlp-ui-blur);
+	border-radius: var(--mlp-ui-card-radius);
+	backdrop-filter: var(--mlp-ui-card-blur);
+}
+
+@media (forced-colors: none) {
+	body:not(.vscode-high-contrast, .vscode-high-contrast-light) :is(#mlp-sidebar-root, #mlp-outline-root, .cm-scroller) {
+		/* The host sets scrollbar-color on the page, which would override these rules. */
+		scrollbar-color: auto;
+
+		&::-webkit-scrollbar { width: var(--mlp-ui-scroll-size, 8px); height: var(--mlp-ui-scroll-size, 8px); }
+		&::-webkit-scrollbar-track { background: transparent; }
+		&::-webkit-scrollbar-thumb {
+			background: var(--mlp-ui-scroll-thumb);
+			border-radius: var(--mlp-ui-pill-radius);
+		}
+		&::-webkit-scrollbar-thumb:hover { background: var(--mlp-ui-scroll-hover); }
+		&::-webkit-scrollbar-thumb:active { background: var(--mlp-ui-scroll-active); }
+	}
 }
 
 /* Use an opaque face when background blur is unavailable. */
@@ -61,7 +80,6 @@ body.vscode-high-contrast-light {
 	--mlp-ui-edge: var(--vscode-contrastBorder, var(--mlp-ui-ink));
 	--mlp-ui-rim: var(--mlp-ui-edge);
 	--mlp-ui-side-rim: var(--mlp-ui-edge);
-	--mlp-ui-reflection: transparent;
 	--mlp-ui-glint: transparent;
 	--mlp-ui-glass: var(--mlp-ui-base);
 	--mlp-ui-input: var(--vscode-input-background, var(--mlp-ui-base));
@@ -72,6 +90,7 @@ body.vscode-high-contrast-light {
 	--mlp-ui-shadow: none;
 	--mlp-ui-control-shadow: none;
 	--mlp-ui-blur: none;
+	--mlp-ui-card-blur: none;
 }
 
 @media (forced-colors: active) {
@@ -83,7 +102,6 @@ body.vscode-high-contrast-light {
 		--mlp-ui-edge: CanvasText;
 		--mlp-ui-rim: CanvasText;
 		--mlp-ui-side-rim: CanvasText;
-		--mlp-ui-reflection: transparent;
 		--mlp-ui-glint: transparent;
 		--mlp-ui-base: Canvas;
 		--mlp-ui-glass: Canvas;
@@ -93,5 +111,6 @@ body.vscode-high-contrast-light {
 		--mlp-ui-shadow: none;
 		--mlp-ui-control-shadow: none;
 		--mlp-ui-blur: none;
+		--mlp-ui-card-blur: none;
 	}
 }

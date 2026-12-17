@@ -94,11 +94,6 @@
       ],
       "mdLivePreview": [
         {
-          "id": "mdLivePreview.outline",
-          "name": "%view.outline%",
-          "type": "webview"
-        },
-        {
           "id": "mdLivePreview.styleManager",
           "name": "%view.styleManager%",
           "type": "webview"

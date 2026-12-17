@@ -27,7 +27,6 @@ export default defineConfig({
 				// Webview entry points: DOM assembly against a live document.
 				'src/webview-mermaid/main.ts',
 				'src/webview-outline/main.ts',
-				'src/webview-preview/main.ts',
 				'src/webview-sidebar/main.ts',
 				'src/webview-editor/main.ts',
 			],

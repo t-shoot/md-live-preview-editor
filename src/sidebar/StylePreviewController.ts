@@ -1,230 +1,134 @@
 import * as vscode from 'vscode';
-import type { HostToPreviewMessage, PreviewToHostMessage, ThemeKind } from '../shared/messages';
+import type { EditorToHostMessage, HostToEditorMessage } from '../shared/messages';
+import { styleSample } from '../shared/styleSample';
+import { buildEditorWebviewHtml, editorWebviewAssets } from '../editor/editorWebviewHtml';
+import { pickCodeTheme, tokenizeSample } from '../editor/shikiHost';
 import { StyleStore } from './styleStore';
 
 const PUSH_DEBOUNCE_MS = 120;
 
-function currentThemeKind(): ThemeKind {
-	switch (vscode.window.activeColorTheme.kind) {
-		case vscode.ColorThemeKind.Light:
-			return 'vscode-light';
-		case vscode.ColorThemeKind.HighContrast:
-		case vscode.ColorThemeKind.HighContrastLight:
-			return 'vscode-high-contrast';
-		default:
-			return 'vscode-dark';
-	}
-}
-
-/**
- * Opens a CSS theme file for editing with a live preview panel beside it: the CSS
- * on the left, a rendered Markdown sample styled by that CSS on the right, updated
- * on every keystroke. One shared panel is reused as the user edits different themes.
- */
+/** Shows the shared Markdown editor beside the CSS file with its unsaved CSS applied. */
 export class StylePreviewController {
 	private panel: vscode.WebviewPanel | undefined;
-	private currentUri: vscode.Uri | undefined;
-	private currentName = '';
+	private document: vscode.TextDocument | undefined;
 	private pushTimer: ReturnType<typeof setTimeout> | undefined;
 	private lastSelector: string | null = null;
+	private readonly sample = styleSample(vscode.env.language);
 
 	constructor(
 		private readonly context: vscode.ExtensionContext,
 		private readonly styleStore: StyleStore,
 	) {
-		this.context.subscriptions.push(
-			vscode.workspace.onDidChangeTextDocument((e) => {
-				if (this.currentUri && e.document.uri.toString() === this.currentUri.toString()) {
-					this.schedulePush(e.document.getText());
+		context.subscriptions.push(
+			vscode.workspace.onDidChangeTextDocument(({ document }) => {
+				if (document === this.document) this.schedulePush();
+			}),
+			vscode.window.onDidChangeTextEditorSelection(event => {
+				if (event.textEditor.document === this.document && event.selections.length) {
+					this.updateHighlight(event.textEditor);
 				}
 			}),
-			// Move the preview's highlight to whatever rule the cursor is now in.
-			vscode.window.onDidChangeTextEditorSelection((e) => {
-				if (this.currentUri && e.textEditor.document.uri.toString() === this.currentUri.toString()) {
-					this.updateHighlight(e.textEditor.document, e.selections[0].active);
-				}
+			vscode.window.onDidChangeActiveColorTheme(() => void this.pushTokens()),
+			vscode.workspace.onDidChangeConfiguration(event => {
+				if (event.affectsConfiguration('mdLivePreview.codeTheme')) void this.pushTokens();
 			}),
-			// Re-render when the user flips light/dark so `body.vscode-*` gated rules match.
-			vscode.window.onDidChangeActiveColorTheme(() => void this.push()),
+			styleStore.onDidChangeLineNumbers(() => this.pushLineNumbers()),
 		);
 	}
 
-	/** Open `id`'s CSS on the left and (re)reveal the live preview on the right. */
 	async open(id: string, name: string): Promise<void> {
 		const uri = await this.styleStore.resolveStyleUri(id);
 		if (!uri) return;
-		const doc = await vscode.workspace.openTextDocument(uri);
-		const editor = await vscode.window.showTextDocument(doc, { viewColumn: vscode.ViewColumn.One, preview: false });
-
-		// Key off the opened document's *own* URI, not the one we constructed to
-		// resolve it. VS Code may canonicalize the file URI (e.g. drive-letter case
-		// on Windows), and onDidChangeTextDocument/onDidChangeTextEditorSelection
-		// carry that canonical URI — comparing against the constructed one would
-		// silently never match, so edits wouldn't reach the preview.
-		this.currentUri = doc.uri;
-		this.currentName = name;
-		this.ensurePanel();
-		await this.push(doc.getText());
-		this.updateHighlight(editor.document, editor.selection.active);
+		const document = await vscode.workspace.openTextDocument(uri);
+		const editor = await vscode.window.showTextDocument(document, { viewColumn: vscode.ViewColumn.One, preview: false });
+		this.document = document;
+		this.ensurePanel(vscode.l10n.t('Preview: {0}', name));
+		this.pushCss();
+		this.updateHighlight(editor);
 	}
 
-	private ensurePanel(): void {
-		const title = vscode.l10n.t('Preview: {0}', this.currentName);
+	private ensurePanel(title: string): void {
 		if (this.panel) {
 			this.panel.title = title;
 			this.panel.reveal(vscode.ViewColumn.Beside, true);
 			return;
 		}
-		this.panel = vscode.window.createWebviewPanel(
+		const extensionUri = this.context.extensionUri;
+		const panel = vscode.window.createWebviewPanel(
 			'mdLivePreview.stylePreview',
 			title,
 			{ viewColumn: vscode.ViewColumn.Beside, preserveFocus: true },
 			{
 				enableScripts: true,
 				retainContextWhenHidden: true,
-				localResourceRoots: [vscode.Uri.joinPath(this.context.extensionUri, 'dist')],
+				localResourceRoots: [vscode.Uri.joinPath(extensionUri, 'dist'), vscode.Uri.joinPath(extensionUri, 'media')],
 			},
 		);
-		this.panel.webview.html = this.buildHtml(this.panel.webview);
-		this.panel.webview.onDidReceiveMessage((message: PreviewToHostMessage) => {
-			if (message.type === 'ready') {
-				void this.push();
-				this.postHighlight(this.lastSelector);
-			}
+		this.panel = panel;
+		panel.webview.html = buildEditorWebviewHtml(panel.webview, editorWebviewAssets(extensionUri, panel.webview), { mode: 'sample', title });
+		panel.webview.onDidReceiveMessage((message: EditorToHostMessage) => {
+			if (message.type !== 'ready' || !this.document) return;
+			this.post({
+				type: 'init',
+				text: this.sample,
+				css: this.document.getText(),
+				version: 0,
+				baseUri: panel.webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, 'media')).toString() + '/',
+				codeTheme: pickCodeTheme(),
+				lineNumbers: this.styleStore.getLineNumbers(),
+			});
+			this.post({ type: 'highlightStyleRule', selector: this.lastSelector });
+			void this.pushTokens();
 		});
-		this.panel.onDidDispose(() => {
+		panel.onDidChangeViewState(() => {
+			if (!panel.visible) return;
+			this.pushCss();
+			this.pushLineNumbers();
+			this.post({ type: 'highlightStyleRule', selector: this.lastSelector });
+		});
+		panel.onDidDispose(() => {
+			if (this.pushTimer) clearTimeout(this.pushTimer);
+			this.pushTimer = undefined;
 			this.panel = undefined;
-			this.currentUri = undefined;
+			this.document = undefined;
+			this.lastSelector = null;
 		});
 	}
 
-	private schedulePush(css: string): void {
+	private schedulePush(): void {
 		if (this.pushTimer) clearTimeout(this.pushTimer);
 		this.pushTimer = setTimeout(() => {
 			this.pushTimer = undefined;
-			void this.push(css);
+			this.pushCss();
 		}, PUSH_DEBOUNCE_MS);
 	}
 
-	private updateHighlight(doc: vscode.TextDocument, position: vscode.Position): void {
-		const selector = selectorAtOffset(doc.getText(), doc.offsetAt(position));
+	private updateHighlight(editor: vscode.TextEditor): void {
+		const { document, selection } = editor;
+		const selector = selectorAtOffset(document.getText(), document.offsetAt(selection.active));
+		if (selector === this.lastSelector) return;
 		this.lastSelector = selector;
-		this.postHighlight(selector);
+		this.post({ type: 'highlightStyleRule', selector });
 	}
 
-	private postHighlight(selector: string | null): void {
-		if (!this.panel) return;
-		const message: HostToPreviewMessage = { type: 'highlight', selector };
-		void this.panel.webview.postMessage(message);
+	private pushCss(): void {
+		if (this.document) this.post({ type: 'applyCss', css: this.document.getText() });
 	}
 
-	private async push(css?: string): Promise<void> {
-		if (!this.panel || !this.currentUri) return;
-		let content = css;
-		if (content === undefined) {
-			try {
-				content = (await vscode.workspace.openTextDocument(this.currentUri)).getText();
-			} catch {
-				return; // file vanished
-			}
-		}
-		const message: HostToPreviewMessage = {
-			type: 'update',
-			css: content,
-			themeKind: currentThemeKind(),
-			name: this.currentName,
-		};
-		void this.panel.webview.postMessage(message);
+	private pushLineNumbers(): void {
+		this.post({ type: 'setLineNumbers', enabled: this.styleStore.getLineNumbers() });
 	}
 
-	private buildHtml(webview: vscode.Webview): string {
-		const scriptUri = webview.asWebviewUri(
-			vscode.Uri.joinPath(this.context.extensionUri, 'dist', 'webview-preview.js'),
-		);
-		const nonce = getNonce();
-		return `<!DOCTYPE html>
-<html lang="ja">
-<head>
-	<meta charset="UTF-8" />
-	<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${webview.cspSource} https: data:; style-src ${webview.cspSource} 'unsafe-inline'; script-src 'nonce-${nonce}'; font-src ${webview.cspSource} https: data:;" />
-	<style>
-		html, body { margin: 0; }
-		/* No horizontal scrolling: if content could overflow sideways, blocks (and
-		   thus their highlight ring) would extend past the panel's right edge and
-		   get clipped — leaving only the left of the ring visible. */
-		html, body { overflow-x: hidden; }
-		/* Match the editor: its base font size is VS Code's editor font size
-		   (authoritative there too), so headings/inline code — sized in em — scale
-		   the same way and the preview reads at the same size as the live editor. */
-		#mlp-preview-content { padding: 1.5rem 1.5rem 3rem; font-size: var(--vscode-editor-font-size, 14px); }
-		/* Wrap long code lines (like the editor does) so a code block never pushes
-		   wider than the panel and its highlight ring stays fully on-screen. The
-		   high-specificity selector overrides a theme's own pre white-space rule. */
-		#mlp-preview-content pre {
-			white-space: pre-wrap !important;
-			overflow-wrap: anywhere !important;
-			word-break: break-word !important;
-		}
-		/* Give the code inside a pre a real block box. As inline content it spans
-		   several line fragments, and the highlight ring (an absolutely-positioned
-		   overlay) can't wrap a fragmented inline box — it collapses to a thin bar
-		   on the left. A block box makes the "pre code" highlight a clean rectangle. */
-		#mlp-preview-content pre code {
-			display: block !important;
-		}
-	</style>
-	<style id="mlp-theme-style"></style>
-	<!-- Placed after the theme style, with !important, so the glow always wins.
-	     A soft "AI" gradient outline: blue and purple are present *at the same
-	     time* as an actual gradient ring (drawn on ::after via the mask border
-	     trick), and the gradient flows around the edge by scrolling its position.
-	     A pale blue+purple box-shadow adds a gentle halo. Colors are kept light. -->
-	<style>
-		.mlp-hl {
-			position: relative !important;
-			border-radius: 6px !important;
-		}
-		/* A single transparent box sitting 6px outside the element. Every layer is
-		   an *outset* box-shadow, which is painted only outside this box — so the
-		   interior is guaranteed clean (no inner reflection, whatever the theme).
-		   The two zero-blur layers form a two-tone edge (blue inner, purple just
-		   outside) so both colors show at once; the blurred layers are the halo
-		   that radiates outward. A slow breathe keeps it alive without the colors
-		   flipping. */
-		.mlp-hl::after {
-			content: "" !important;
-			position: absolute !important;
-			inset: -6px !important; /* gap so the ring doesn't crowd the text */
-			border-radius: 10px !important;
-			pointer-events: none !important;
-			animation: mlp-hl-breathe 2.8s ease-in-out infinite !important;
-		}
-		@keyframes mlp-hl-breathe {
-			0%, 100% {
-				box-shadow:
-					0 0 0 1.4px rgba(127, 179, 255, 0.95),
-					0 0 0 2.8px rgba(183, 155, 245, 0.60),
-					0 0 9px 1px rgba(127, 179, 255, 0.50),
-					0 0 22px 6px rgba(183, 155, 245, 0.34),
-					0 0 40px 14px rgba(127, 179, 255, 0.14);
-			}
-			50% {
-				box-shadow:
-					0 0 0 1.4px rgba(127, 179, 255, 0.95),
-					0 0 0 2.8px rgba(183, 155, 245, 0.60),
-					0 0 13px 2px rgba(127, 179, 255, 0.62),
-					0 0 30px 9px rgba(183, 155, 245, 0.48),
-					0 0 54px 18px rgba(127, 179, 255, 0.20);
-			}
-		}
-	</style>
-	<title>Style Preview</title>
-</head>
-<body>
-	<div id="mlp-preview-content"></div>
-	<script nonce="${nonce}" src="${scriptUri}"></script>
-</body>
-</html>`;
+	private async pushTokens(): Promise<void> {
+		const panel = this.panel;
+		if (!panel) return;
+		const theme = pickCodeTheme();
+		const blocks = await tokenizeSample(this.sample);
+		if (panel === this.panel && theme === pickCodeTheme()) this.post({ type: 'codeTokens', blocks });
+	}
+
+	private post(message: HostToEditorMessage): void {
+		void this.panel?.webview.postMessage(message);
 	}
 }
 
@@ -305,13 +209,4 @@ export function selectorAtOffset(css: string, offset: number): string | null {
 	if (bestPrelude) return clean(css.slice(bestPrelude.preludeStart, bestPrelude.preludeEnd));
 
 	return null;
-}
-
-function getNonce(): string {
-	let text = '';
-	const possible = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
-	for (let i = 0; i < 32; i++) {
-		text += possible.charAt(Math.floor(Math.random() * possible.length));
-	}
-	return text;
 }

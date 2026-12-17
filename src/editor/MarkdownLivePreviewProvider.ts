@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import { DocumentSyncSession } from './documentSync';
 import type { DocumentOutline } from '../shared/messages';
-import { escapeAttribute } from '../shared/i18n';
+import { buildEditorWebviewHtml, editorWebviewAssets } from './editorWebviewHtml';
 
 export class MarkdownLivePreviewProvider implements vscode.CustomTextEditorProvider {
 	static readonly viewType = 'mdLivePreview.editor';
@@ -13,6 +13,7 @@ export class MarkdownLivePreviewProvider implements vscode.CustomTextEditorProvi
 	private constructor(
 		private readonly context: vscode.ExtensionContext,
 		private readonly getCss: () => string,
+		private readonly getLineNumbers: () => boolean,
 	) {
 		context.subscriptions.push(this.outlineChanged);
 	}
@@ -20,8 +21,9 @@ export class MarkdownLivePreviewProvider implements vscode.CustomTextEditorProvi
 	static register(
 		context: vscode.ExtensionContext,
 		getCss: () => string,
+		getLineNumbers: () => boolean,
 	): { disposable: vscode.Disposable; provider: MarkdownLivePreviewProvider } {
-		const provider = new MarkdownLivePreviewProvider(context, getCss);
+		const provider = new MarkdownLivePreviewProvider(context, getCss, getLineNumbers);
 		const disposable = vscode.window.registerCustomEditorProvider(MarkdownLivePreviewProvider.viewType, provider, {
 			webviewOptions: { retainContextWhenHidden: true },
 			supportsMultipleEditorsPerDocument: true,
@@ -41,9 +43,10 @@ export class MarkdownLivePreviewProvider implements vscode.CustomTextEditorProvi
 				vscode.Uri.joinPath(document.uri, '..'),
 			],
 		};
-		webviewPanel.webview.html = this.buildHtml(webviewPanel.webview);
+		const webview = webviewPanel.webview;
+		webview.html = buildEditorWebviewHtml(webview, editorWebviewAssets(this.context.extensionUri, webview));
 
-		const session = new DocumentSyncSession(document, webviewPanel, this.getCss, () => {
+		const session = new DocumentSyncSession(document, webviewPanel, this.getCss, this.getLineNumbers, () => {
 			if (webviewPanel.active) this.outlineChanged.fire();
 		});
 		this.sessions.add(session);
@@ -58,6 +61,12 @@ export class MarkdownLivePreviewProvider implements vscode.CustomTextEditorProvi
 	broadcastCssChanged(): void {
 		for (const session of this.sessions) {
 			session.notifyCssChanged();
+		}
+	}
+
+	broadcastLineNumbersChanged(): void {
+		for (const session of this.sessions) {
+			session.notifyLineNumbersChanged();
 		}
 	}
 
@@ -89,59 +98,4 @@ export class MarkdownLivePreviewProvider implements vscode.CustomTextEditorProvi
 		this.findActiveSession()?.jumpToLine(line);
 	}
 
-	private buildHtml(webview: vscode.Webview): string {
-		const scriptUri = webview.asWebviewUri(
-			vscode.Uri.joinPath(this.context.extensionUri, 'dist', 'webview-editor.js'),
-		);
-		const uiStyleUri = webview.asWebviewUri(
-			vscode.Uri.joinPath(this.context.extensionUri, 'media', 'webview-ui.css'),
-		);
-		const styleUri = webview.asWebviewUri(
-			vscode.Uri.joinPath(this.context.extensionUri, 'media', 'webview-editor-theme.css'),
-		);
-		// Mermaid ships as its own bundle, loaded only once a document actually
-		// contains a diagram (see webview-editor/mermaidLoader.ts). The webview
-		// can't build this URI itself — `asWebviewUri` is host-side API — so it's
-		// handed over here, along with the nonce the loader must stamp on the
-		// <script> tag to satisfy the CSP below.
-		const mermaidChunkUri = webview.asWebviewUri(
-			vscode.Uri.joinPath(this.context.extensionUri, 'dist', 'mermaid-chunk.js'),
-		);
-		// The AWS shape table is data, not code, so the webview fetches it rather
-		// than loading it as a script — but it still cannot build the URI itself.
-		const awsShapesUri = webview.asWebviewUri(
-			vscode.Uri.joinPath(this.context.extensionUri, 'dist', 'aws4-shapes.json'),
-		);
-		const nonce = getNonce();
-
-		return `<!DOCTYPE html>
-<html lang="${escapeAttribute(vscode.env.language)}">
-<head>
-	<meta charset="UTF-8" />
-	<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${webview.cspSource} https: data:; style-src ${webview.cspSource} 'unsafe-inline'; script-src 'nonce-${nonce}'; connect-src ${webview.cspSource};" />
-	<link rel="stylesheet" href="${uiStyleUri}" />
-	<link rel="stylesheet" href="${styleUri}" />
-	<title>Markdown Live Preview</title>
-</head>
-<body>
-	<div id="mlp-root"></div>
-	<script nonce="${nonce}">
-		window.mlpMermaidChunkUri = ${JSON.stringify(mermaidChunkUri.toString())};
-		window.mlpAwsShapesUri = ${JSON.stringify(awsShapesUri.toString())};
-		window.mlpNonce = ${JSON.stringify(nonce)};
-		window.mlpLocale = ${JSON.stringify(vscode.env.language)};
-	</script>
-	<script nonce="${nonce}" src="${scriptUri}"></script>
-</body>
-</html>`;
-	}
-}
-
-function getNonce(): string {
-	let text = '';
-	const possible = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
-	for (let i = 0; i < 32; i++) {
-		text += possible.charAt(Math.floor(Math.random() * possible.length));
-	}
-	return text;
 }

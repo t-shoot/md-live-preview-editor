@@ -56,7 +56,7 @@ function escapeCell(text: string): string {
 export function renderTableMarkdown(model: TableEditModel): string {
 	const width = model.align.length || model.rows[0]?.length || 0;
 	const line = (cells: string[], prefix = model.indent): string => {
-		const padded = Array.from({ length: width }, (_, i) => escapeCell(cells[i] ?? '').trim());
+		const padded = Array.from({ length: Math.max(width, cells.length) }, (_, i) => escapeCell(cells[i] ?? '').trim());
 		return `${prefix}| ${padded.join(' | ')} |`;
 	};
 	const out: string[] = [];

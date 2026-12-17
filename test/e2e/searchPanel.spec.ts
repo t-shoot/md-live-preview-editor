@@ -11,6 +11,7 @@ for (const locale of ['en', 'ja']) {
 			await openSearch(page);
 			const row = page.locator('.mlp-search-row-find');
 			const panel = (await page.locator('.cm-search').boundingBox())!;
+			const close = (await page.locator('.cm-search button[name="close"]').boundingBox())!;
 			const field = (await row.locator('input[name="search"]').boundingBox())!;
 			expect(field.width).toBeGreaterThanOrEqual(48);
 			for (const control of await row.locator(':scope > input, :scope > button, :scope > label').all()) {
@@ -18,6 +19,7 @@ for (const locale of ['en', 'ja']) {
 				expect(Math.abs(box.y + box.height / 2 - field.y - field.height / 2)).toBeLessThan(2);
 				expect(box.x).toBeGreaterThanOrEqual(panel.x);
 				expect(box.x + box.width).toBeLessThanOrEqual(panel.x + panel.width);
+				expect(box.x + box.width).toBeLessThanOrEqual(close.x);
 			}
 			await page.locator('.cm-search input[name="search"]').fill('needle');
 			await expect(row.locator('button[name="next"]')).toHaveAccessibleName(locale === 'ja' ? '次へ' : 'next');
@@ -96,22 +98,23 @@ test.describe('find panel', () => {
 
 	test('the close button sits on the panel, vertically centered', async ({ page }) => {
 		await openSearch(page);
-		await page.locator('.mlp-search-toggle').click();
-		const panel = (await page.locator('.cm-search').boundingBox())!;
-		const close = (await page.locator('.cm-search button[name="close"]').boundingBox())!;
-		const panelMiddle = panel.y + panel.height / 2;
-		const closeMiddle = close.y + close.height / 2;
-		expect(Math.abs(closeMiddle - panelMiddle)).toBeLessThanOrEqual(2);
+		const panel = page.locator('.cm-search');
+		const icon = panel.locator('button[name="close"] svg path');
+		for (const replaceOpen of [false, true]) {
+			if (replaceOpen) await page.locator('.mlp-search-toggle').click();
+			const panelBox = (await panel.boundingBox())!;
+			const strokes = (await icon.boundingBox())!;
+			expect(strokes.y + strokes.height / 2).toBeCloseTo(panelBox.y + panelBox.height / 2, 1);
+		}
 	});
 
-	test('the close button renders its glyph, not a mangled escape', async ({ page }) => {
+	test('the close button has its full hit area and closes the panel', async ({ page }) => {
 		await openSearch(page);
-		const text = await page.locator('.cm-search button[name="close"]').evaluate((el) => {
-			const before = getComputedStyle(el, '::before').content;
-			return before;
-		});
-		expect(text).toContain('×');
-		expect(text).not.toContain('d7');
+		const close = page.locator('.cm-search button[name="close"]');
+		await expect(close).toHaveAccessibleName('close');
+		await expect(close).toHaveCSS('width', '22px');
+		await close.click();
+		await expect(page.locator('.cm-search')).toHaveCount(0);
 	});
 
 	test('Escape closes it', async ({ page }) => {

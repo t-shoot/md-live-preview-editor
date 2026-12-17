@@ -31,12 +31,14 @@ export type HostToEditorMessage =
 	// `baseUri` is the webview-loadable URI (with a trailing slash) of the
 	// folder containing the document, used to resolve relative image paths
 	// (e.g. `assets/foo.png`) to something the webview is actually allowed to load.
-	| { type: 'init'; text: string; version: number; css: string; codeTheme: string; baseUri: string }
+	| { type: 'init'; text: string; version: number; css: string; codeTheme: string; baseUri: string; lineNumbers: boolean }
 	| { type: 'externalUpdate'; changes: TextChange[]; version: number }
 	| { type: 'ackEdit'; version: number }
 	| { type: 'actionDone'; version: number }
 	| { type: 'codeTokens'; blocks: CodeBlockTokens[] }
 	| { type: 'applyCss'; css: string }
+	| { type: 'highlightStyleRule'; selector: string | null }
+	| { type: 'setLineNumbers'; enabled: boolean }
 	| { type: 'jumpToLine'; line: number }
 	// Reply to `readDrawioFile`. `text` is the file's contents, or `error` says
 	// why it could not be read; exactly one of the two is set. `requestId`
@@ -70,16 +72,14 @@ export interface StyleEntry {
 export interface SidebarSettings {
 	defaultEditor: string;
 	codeTheme: string;
+	lineNumbers: boolean;
 }
-
-/** Which VS Code theme is active, so previews gate `body.vscode-*` rules correctly. */
-export type ThemeKind = 'vscode-light' | 'vscode-dark' | 'vscode-high-contrast';
 
 export type HostToSidebarMessage = {
 	type: 'init';
 	styles: StyleEntry[];
 	settings: SidebarSettings;
-	themeKind: ThemeKind;
+	sample: { text: string; blocks: CodeBlockTokens[] };
 };
 
 export type SidebarToHostMessage =
@@ -90,15 +90,8 @@ export type SidebarToHostMessage =
 	| { type: 'duplicateStyle'; id: string }
 	| { type: 'renameStyle'; id: string }
 	| { type: 'deleteStyle'; id: string }
-	| { type: 'setSetting'; key: keyof SidebarSettings; value: string };
-
-// Live CSS-theme preview panel (opened beside the CSS file while editing it).
-export type HostToPreviewMessage =
-	| { type: 'update'; css: string; themeKind: ThemeKind; name: string }
-	// Glow the preview elements matching the selector of the rule under the cursor
-	// (null clears the highlight).
-	| { type: 'highlight'; selector: string | null };
-export type PreviewToHostMessage = { type: 'ready' };
+	| { type: 'setSetting'; key: 'defaultEditor' | 'codeTheme'; value: string }
+	| { type: 'setLineNumbers'; enabled: boolean };
 
 // Outline (heading list) sidebar view.
 export type HostToOutlineMessage =

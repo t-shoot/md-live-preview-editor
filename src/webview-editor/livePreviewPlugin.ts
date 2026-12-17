@@ -2,7 +2,7 @@ import { EditorView, ViewPlugin, ViewUpdate, Decoration, DecorationSet, WidgetTy
 import { syntaxTree } from '@codemirror/language';
 import type { Range, EditorState } from '@codemirror/state';
 import type { SyntaxNode, SyntaxNodeRef } from '@lezer/common';
-import { cursorTouchesRange, inlineCursorTouchesRange, isBlockRevealed, setBlockRevealed, blockRevealChanged } from './cmUtils';
+import { cursorTouchesRange, inlineCursorTouchesRange, isBlockRevealed, isCodeFenceLineHidden, setBlockRevealed, blockRevealChanged } from './cmUtils';
 import { isDiagramLang } from './diagramLang';
 import { isDrawioPath } from './drawioFileClient';
 import { DrawioFileWidget } from './drawioWidget';
@@ -11,7 +11,8 @@ import { detectFrontmatter, FrontmatterRenderButtonWidget } from './frontmatterW
 import { renderInlineInto, type CellInlineHooks } from './tableCellInline';
 import { cellEditorSource, cellEditorText, cellInlinePreview, createCellEditor, tableHistoryRequest } from './tableCellEditor';
 import { createCodeModeButton, createCopyCodeButton, createRenderModeButton } from './codeModeButton';
-import { insertRow, insertColumn, renderTableMarkdown, type TableEditModel } from './tableEdit';
+import { insertRow, insertColumn, deleteRow, deleteColumn, renderTableMarkdown, type TableEditModel } from './tableEdit';
+import { openTableDeleteMenu } from './tableDeleteMenu';
 import { t } from '../shared/i18n';
 
 const HEADING_LINE_CLASS: Record<string, string> = {
@@ -458,6 +459,7 @@ type TableCellAction = TableCellCaret | 'select';
 // mounted widget, including its key and focusout handlers, not the old one.
 const tableCellEditors = new WeakMap<HTMLElement, {
 	activate(cell: HTMLElement, action: TableCellAction): void;
+	showMenu(cell: HTMLElement, position: { x: number; y: number }): void;
 	commit(keepFocus?: boolean): void;
 	destroy(): void;
 }>();
@@ -749,6 +751,7 @@ class TableWidget extends WidgetType {
 
 		/** Swaps only the explicitly activated cell to editable Markdown. */
 		const beginEditing = (cell: HTMLElement, caret: TableCellCaret): void => {
+			if (view.state.readOnly) return;
 			if (editing === cell) return;
 			if (editing) commit(editing);
 			const ref = readCellRef(cell);
@@ -775,6 +778,15 @@ class TableWidget extends WidgetType {
 				if (action === 'select') selectRenderedCell(cell);
 				else beginEditing(cell, action);
 			},
+			showMenu: (cell, position) => {
+				selectRenderedCell(cell);
+				const row = Number(cell.dataset.mlpRow);
+				const col = Number(cell.dataset.mlpCol);
+				openTableDeleteMenu(wrap, position, {
+					row: row >= this.headerRowCount ? () => applyStructuralEdit(model => deleteRow(model, row), true) : undefined,
+					column: columnCount > 1 ? () => applyStructuralEdit(model => deleteColumn(model, col), true) : undefined,
+				}, () => selectRenderedCell(cell));
+			},
 			commit(keepFocus) {
 				if (!editing) return;
 				const ref = keepFocus ? readCellRef(editing) : null;
@@ -792,7 +804,7 @@ class TableWidget extends WidgetType {
 		const cellAt = (row: number, col: number): HTMLElement | null =>
 			table.querySelector('[data-mlp-row="' + row + '"][data-mlp-col="' + col + '"]');
 
-		const focusCell = (row: number, col: number, action: TableCellAction): void => {
+		const focusCell = (row: number, col: number, action: TableCellAction, menu?: { x: number; y: number }): void => {
 			const activeEdit = view.dom.querySelector<HTMLElement>('.mlp-table-cell-editing');
 			if (activeEdit && activeEdit === cellAt(row, col) && action !== 'select') return;
 			const request = {};
@@ -812,7 +824,10 @@ class TableWidget extends WidgetType {
 				const scope = view.dom.querySelector<HTMLElement>(`.mlp-table-wrap[data-mlp-table-from="${tableFrom}"]`);
 				const liveTable = scope?.querySelector<HTMLElement>('table.mlp-table');
 				const cell = liveTable?.querySelector<HTMLElement>(`.mlp-table-cell[data-mlp-row="${row}"][data-mlp-col="${col}"]`);
-				if (liveTable && cell) tableCellEditors.get(liveTable)?.activate(cell, action);
+				if (!liveTable || !cell) return;
+				const controls = tableCellEditors.get(liveTable);
+				if (menu) controls?.showMenu(cell, menu);
+				else controls?.activate(cell, action);
 			};
 			// Wait for the replacement widget after a commit. Reacquire both the
 			// cell and its editor so the following click also sees the active edit.
@@ -919,8 +934,9 @@ class TableWidget extends WidgetType {
 
 		table.addEventListener('mousedown', (event) => {
 			pressedCell = null;
-			// Ctrl/Cmd-click opens a link (createLinkClickHandler) and the secondary
-			// button opens a context menu; neither is ours to take.
+			// Keep the cell editor alive until contextmenu can commit and hand off.
+			if (event.button === 2) event.preventDefault();
+			// Ctrl/Cmd-click opens a link (createLinkClickHandler).
 			if (event.ctrlKey || event.metaKey || event.button !== 0) return;
 			const cell = cellFromPoint(event, table);
 			if (!cell) return;
@@ -955,6 +971,19 @@ class TableWidget extends WidgetType {
 			// Keep the press away from CodeMirror's own handler, which would otherwise
 			// put the caret in the table and unrender it.
 			event.stopPropagation();
+		});
+
+		table.addEventListener('contextmenu', event => {
+			if (view.state.readOnly) return;
+			const cell = (event.target as Element).closest<HTMLElement>('.mlp-table-cell');
+			if (!cell) return;
+			event.preventDefault();
+			event.stopPropagation();
+			const bounds = cell.getBoundingClientRect();
+			const position = event.clientX || event.clientY
+				? { x: event.clientX, y: event.clientY }
+				: { x: bounds.left, y: bounds.bottom };
+			focusCell(Number(cell.dataset.mlpRow), Number(cell.dataset.mlpCol), 'select', position);
 		});
 
 		table.addEventListener('mouseup', (event) => {
@@ -1016,7 +1045,7 @@ class TableWidget extends WidgetType {
 				from: pos,
 				to: Math.min(this.tableTo, state.doc.length),
 				enter(node) {
-					if (!found && node.name === 'Table') found = node.node;
+					if (node.name === 'Table' && state.doc.lineAt(node.from).from === pos) found = node.node;
 				},
 			});
 			if (!found) return null;
@@ -1024,7 +1053,8 @@ class TableWidget extends WidgetType {
 			const read = readTableModel(state, table);
 			return {
 				model: {
-					rows: read.rows,
+					// Keep source cells beyond the rendered column count during a rewrite.
+					rows: [...read.rows.slice(0, read.headerRowCount), ...table.getChildren('TableRow').map(row => readCells(state, row))],
 					headerRowCount: read.headerRowCount,
 					align: read.align,
 					indent: read.indent,
@@ -1044,7 +1074,8 @@ class TableWidget extends WidgetType {
 		 * delimiter row and every data row at once — so the table is re-rendered
 		 * from its model and swapped in whole.
 		 */
-		const applyStructuralEdit = (change: (model: TableEditModel) => TableEditModel): void => {
+		const applyStructuralEdit = (change: (model: TableEditModel) => TableEditModel, focusEditor = false): void => {
+			if (view.state.readOnly || !wrap.isConnected) return;
 			// Any half-finished cell edit is saved first, or it would be discarded by
 			// the rewrite that follows. `commit` clears `editing` itself, so the
 			// `focusout` this button's click also triggers finds nothing left to do
@@ -1061,6 +1092,7 @@ class TableWidget extends WidgetType {
 			if (!current) return;
 			const { model, from, to } = current;
 			const next = change(model);
+			if (next === model) return;
 			const insert = renderTableMarkdown(next);
 			if (view.state.sliceDoc(from, to) === insert) return;
 			const doc = view.state.doc;
@@ -1073,6 +1105,7 @@ class TableWidget extends WidgetType {
 			const endOfTable = from + insert.length;
 			const anchor = Math.min(endOfTable + 1, nextLength);
 			view.dispatch({ changes: { from, to, insert }, selection: { anchor } });
+			if (focusEditor) view.focus();
 		};
 
 		const makeAddButton = (label: string, title: string, onClick: () => void): HTMLButtonElement => {
@@ -1722,10 +1755,8 @@ function buildDecorations(view: EditorView): DecorationSet {
 						// Reuse the hidden opening fence as a compact, neutral toolbar.
 						// Diff backgrounds belong only to the content lines beneath it.
 						const hasContentLines = lastLineNum > firstLineNum + 1;
-						const firstFenceHidden =
-							hasContentLines && !cursorTouchesRange(state, doc.line(firstLineNum).from, doc.line(firstLineNum).to);
-						const lastFenceHidden =
-							hasContentLines && !cursorTouchesRange(state, doc.line(lastLineNum).from, doc.line(lastLineNum).to);
+						const firstFenceHidden = isCodeFenceLineHidden(state, firstLineNum, lastLineNum, firstLineNum);
+						const lastFenceHidden = isCodeFenceLineHidden(state, firstLineNum, lastLineNum, lastLineNum);
 						const firstContentLine = firstFenceHidden ? firstLineNum + 1 : firstLineNum;
 						const lastContentLine = lastFenceHidden ? lastLineNum - 1 : lastLineNum;
 						addLineRange(node.from, node.to, (n) => {

@@ -3,7 +3,7 @@ import { Decoration, EditorView, keymap, ViewPlugin, WidgetType, type Decoration
 import { codeFolding, ensureSyntaxTree, foldEffect, foldedRanges, foldKeymap, foldService, syntaxTree, unfoldEffect } from '@codemirror/language';
 import { detectFrontmatter } from './frontmatterWidget';
 import { t } from '../shared/i18n';
-import { setControlIcon } from './controlIcons';
+import { setControlIcon } from '../shared/controlIcons';
 
 interface HeadingSection {
 	headingFrom: number;

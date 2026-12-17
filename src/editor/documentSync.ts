@@ -59,6 +59,7 @@ export class DocumentSyncSession {
 		private readonly document: vscode.TextDocument,
 		private readonly webviewPanel: vscode.WebviewPanel,
 		private readonly getCss: () => string,
+		private readonly getLineNumbers: () => boolean,
 		private readonly onOutlineChanged: () => void = () => {},
 	) {
 		this.lastAppliedVersion = document.version;
@@ -78,6 +79,13 @@ export class DocumentSyncSession {
 
 		this.disposables.push(
 			vscode.window.onDidChangeActiveColorTheme(() => this.scheduleRehighlight(true)),
+			vscode.workspace.onDidChangeConfiguration(event => {
+				if (event.affectsConfiguration('mdLivePreview.codeTheme')) this.scheduleRehighlight(true);
+			}),
+			webviewPanel.onDidChangeViewState(() => {
+				// A hidden tab may have missed the change while its webview was suspended.
+				this.notifyLineNumbersChanged();
+			}),
 		);
 	}
 
@@ -265,6 +273,7 @@ export class DocumentSyncSession {
 			version: this.document.version,
 			css: this.getCss(),
 			codeTheme: pickCodeTheme(),
+			lineNumbers: this.getLineNumbers(),
 			baseUri: `${this.webviewPanel.webview.asWebviewUri(docDir).toString()}/`,
 		});
 		this.lastAppliedVersion = this.document.version;
@@ -350,6 +359,12 @@ export class DocumentSyncSession {
 
 	notifyCssChanged() {
 		this.post({ type: 'applyCss', css: this.getCss() });
+	}
+
+	notifyLineNumbersChanged(): void {
+		if (this.webviewPanel.visible) {
+			this.post({ type: 'setLineNumbers', enabled: this.getLineNumbers() });
+		}
 	}
 
 	getDocument(): vscode.TextDocument {

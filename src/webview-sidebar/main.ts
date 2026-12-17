@@ -1,5 +1,6 @@
-import type { HostToSidebarMessage, SidebarSettings, SidebarToHostMessage, StyleEntry, ThemeKind } from '../shared/messages';
+import type { HostToEditorMessage, HostToSidebarMessage, SidebarSettings, SidebarToHostMessage, StyleEntry } from '../shared/messages';
 import { t } from '../shared/i18n';
+import { setControlIcon, type ControlIcon } from '../shared/controlIcons';
 
 interface VsCodeApi {
 	postMessage(message: unknown): void;
@@ -13,72 +14,34 @@ function post(message: SidebarToHostMessage): void {
 
 const root = document.getElementById('mlp-sidebar-root')!;
 
-// Small markdown-ish sample rendered (as real HTML) inside each preview's shadow
-// root, so a theme's element selectors (h1, p, code, blockquote, …) apply to it
-// exactly as they would in VS Code's Markdown preview.
-const PREVIEW_SAMPLE = `
-<h1>${t('sample.h1')}</h1>
-<h2>${t('sample.h2')}</h2>
-<p>${t(
-	'sample.body',
-	`<strong>${t('sample.bold')}</strong>`,
-	`<em>${t('sample.italic')}</em>`,
-	`<del>${t('sample.strike')}</del>`,
-	'<code>inline code</code>',
-	`<a href="#">${t('sample.link')}</a>`,
-)}</p>
-<ul><li>${t('sample.bullet1')}</li><li>${t('sample.bullet2')}</li></ul>
-<blockquote>${t('sample.quote')}</blockquote>
-<pre><code>function hello() {
-  return 42;
-}</code></pre>
-<table><thead><tr><th>${t('sample.colA')}</th><th>${t('sample.colB')}</th></tr></thead><tbody><tr><td>1</td><td>2</td></tr></tbody></table>
-`;
-
-// A theme's CSS is authored for VS Code's Markdown preview, i.e. against a real
-// `<body>` with `body.vscode-dark`/`.vscode-light` gates. In a shadow root there
-// is no <body>, so remap `body` selectors to `:host` (the preview element),
-// keeping their theme-class gates as `:host(.vscode-dark)` etc. Only the selector
-// preludes at brace depth 0 are touched, so declaration values are left intact.
-function scopeThemeCss(css: string): string {
-	let out = '';
-	let depth = 0;
-	let prelude = '';
-	const remap = (sel: string) => sel.replace(/\bbody\b((?:\.[-\w]+)*)/g, (_m, cls) => (cls ? `:host(${cls})` : ':host'));
-	for (let i = 0; i < css.length; i++) {
-		const c = css[i];
-		if (c === '{') {
-			if (depth === 0) {
-				out += remap(prelude);
-				prelude = '';
-			}
-			out += c;
-			depth++;
-		} else if (c === '}') {
-			depth = Math.max(0, depth - 1);
-			out += c;
-		} else if (depth === 0) {
-			prelude += c;
-		} else {
-			out += c;
-		}
+declare global {
+	interface Window {
+		mlpThumbnailHtml: string;
+		mlpThumbnailAssets: Record<string, { url: string; type: string }>;
 	}
-	return out + remap(prelude);
 }
 
-const ICONS: Record<string, string> = {
-	edit: '<path d="M13.23 1.77a1.5 1.5 0 0 0-2.12 0l-8.9 8.9L1.5 14.5l3.83-.71 8.9-8.9a1.5 1.5 0 0 0 0-2.12l-1-1zM4.7 12.7l-1.4.26.26-1.4 6.16-6.16 1.14 1.14L4.7 12.7z"/>',
-	duplicate: '<path d="M10 1H3a1 1 0 0 0-1 1v8h1.5V2.5H10V1zm3 3H6a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h7a1 1 0 0 0 1-1V5a1 1 0 0 0-1-1zm-.5 9.5h-6v-8h6v8z"/>',
-	rename: '<path d="M2 7h9v2H2V7zm0-4h12v2H2V3zm0 8h12v2H2v-2z"/>',
-	delete: '<path d="M6 2h4v1h4v1.5H2V3h4V2zM3.5 5h9l-.7 9.1a1 1 0 0 1-1 .9H5.2a1 1 0 0 1-1-.9L3.5 5zm2.5 2v6h1V7H6zm3 0v6h1V7H9z"/>',
-};
+let thumbnailHtml: Promise<string> | undefined;
 
-function iconButton(kind: keyof typeof ICONS, title: string, onClick: () => void): HTMLButtonElement {
+function loadThumbnailHtml(): Promise<string> {
+	// VS Code resolves extension resources for the sidebar webview. Its child
+	// frames reuse the same bytes through local URLs.
+	thumbnailHtml ??= Promise.all(Object.entries(window.mlpThumbnailAssets).map(async ([key, asset]) => {
+		const response = await fetch(asset.url);
+		if (!response.ok) throw new Error(`Cannot load thumbnail asset: ${key}`);
+		const blob = new Blob([await response.arrayBuffer()], { type: asset.type });
+		return [key, URL.createObjectURL(blob)] as const;
+	})).then(resources => resources.reduce((html, [key, url]) => html.replace(key, url), window.mlpThumbnailHtml));
+	return thumbnailHtml;
+}
+
+function iconButton(kind: ControlIcon, title: string, onClick: () => void): HTMLButtonElement {
 	const btn = document.createElement('button');
 	btn.className = 'mlp-action';
 	btn.title = title;
 	btn.setAttribute('aria-label', title);
-	btn.innerHTML = `<svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true">${ICONS[kind]}</svg>`;
+	btn.dataset.action = kind;
+	setControlIcon(btn, kind);
 	btn.addEventListener('click', (e) => {
 		e.stopPropagation();
 		onClick();
@@ -86,27 +49,34 @@ function iconButton(kind: keyof typeof ICONS, title: string, onClick: () => void
 	return btn;
 }
 
-function buildPreview(style: StyleEntry, themeKind: ThemeKind): HTMLElement {
+function buildPreview(style: StyleEntry, sample: HostToSidebarMessage['sample'], lineNumbers: boolean): HTMLElement {
 	const preview = document.createElement('div');
-	preview.className = `mlp-preview ${themeKind}`;
-	const shadow = preview.attachShadow({ mode: 'open' });
-	// `all:initial` on the host stops the sidebar's own font/color from leaking in,
-	// so the theme has full control (the shadow tree still gets normal UA element
-	// styles, giving unstyled tags sensible defaults). The doc wrapper only adds
-	// padding — never font/color — so the theme's inherited text styles win.
-	// `zoom` shrinks the whole sample so more than just the big <h1> is visible in
-	// the short thumbnail, while keeping the theme's proportions intact. The
-	// first child's top margin is dropped so the heading doesn't waste the top of
-	// the thumbnail.
-	const reset =
-		':host{all:initial;display:block;}' +
-		'.mlp-preview-doc{padding:8px 12px;box-sizing:border-box;zoom:0.6;}' +
-		'.mlp-preview-doc>:first-child{margin-top:0 !important;}';
-	shadow.innerHTML = `<style>${reset}${scopeThemeCss(style.css)}</style><div class="mlp-preview-doc">${PREVIEW_SAMPLE}</div>`;
+	preview.className = 'mlp-preview';
+	const frame = document.createElement('iframe');
+	frame.loading = 'lazy';
+	frame.tabIndex = -1;
+	frame.setAttribute('aria-hidden', 'true');
+	frame.title = style.name;
+	const post = (message: HostToEditorMessage) => frame.contentWindow?.postMessage(message, '*');
+	void loadThumbnailHtml().then(html => {
+		if (!preview.isConnected) return;
+		frame.srcdoc = html;
+		frame.addEventListener('load', () => {
+			post({
+				type: 'init', text: sample.text, css: style.css,
+				version: 0, baseUri: '', codeTheme: '', lineNumbers,
+			});
+			post({ type: 'codeTokens', blocks: sample.blocks });
+		}, { once: true });
+		preview.appendChild(frame);
+	}).catch(error => {
+		thumbnailHtml = undefined;
+		console.error(error);
+	});
 	return preview;
 }
 
-function buildCard(style: StyleEntry, themeKind: ThemeKind): HTMLElement {
+function buildCard(style: StyleEntry, sample: HostToSidebarMessage['sample'], lineNumbers: boolean): HTMLElement {
 	const card = document.createElement('div');
 	card.className = 'mlp-card' + (style.enabled ? ' mlp-card-selected' : '');
 
@@ -133,14 +103,14 @@ function buildCard(style: StyleEntry, themeKind: ThemeKind): HTMLElement {
 	actions.className = 'mlp-actions';
 	actions.append(
 		iconButton('edit', t('sidebar.editCss'), () => post({ type: 'openStyle', id: style.id })),
-		iconButton('duplicate', t('sidebar.duplicate'), () => post({ type: 'duplicateStyle', id: style.id })),
+		iconButton('copy', t('sidebar.duplicate'), () => post({ type: 'duplicateStyle', id: style.id })),
 		iconButton('rename', t('sidebar.rename'), () => post({ type: 'renameStyle', id: style.id })),
 		iconButton('delete', t('sidebar.delete'), () => post({ type: 'deleteStyle', id: style.id })),
 	);
 	head.appendChild(actions);
 
 	card.appendChild(head);
-	card.appendChild(buildPreview(style, themeKind));
+	card.appendChild(buildPreview(style, sample, lineNumbers));
 
 	// Clicking a card applies this theme; clicking the already-applied one is a
 	// no-op (there must always be exactly one theme active, so selection can't be
@@ -213,11 +183,22 @@ function buildSettings(settings: SidebarSettings): HTMLElement {
 			(v) => post({ type: 'setSetting', key: 'codeTheme', value: v }),
 		),
 	);
+	section.appendChild(
+		buildSelect(
+			t('sidebar.lineNumbers'),
+			settings.lineNumbers ? 'show' : 'hide',
+			[
+				['show', t('sidebar.lineNumbers.show')],
+				['hide', t('sidebar.lineNumbers.hide')],
+			],
+			(v) => post({ type: 'setLineNumbers', enabled: v === 'show' }),
+		),
+	);
 
 	return section;
 }
 
-function render(styles: StyleEntry[], settings: SidebarSettings, themeKind: ThemeKind): void {
+function render(styles: StyleEntry[], settings: SidebarSettings, sample: HostToSidebarMessage['sample']): void {
 	root.innerHTML = '';
 
 	const themesSection = document.createElement('div');
@@ -242,7 +223,7 @@ function render(styles: StyleEntry[], settings: SidebarSettings, themeKind: Them
 		const list = document.createElement('div');
 		list.className = 'mlp-card-list';
 		for (const style of styles) {
-			list.appendChild(buildCard(style, themeKind));
+			list.appendChild(buildCard(style, sample, settings.lineNumbers));
 		}
 		themesSection.appendChild(list);
 	}
@@ -260,7 +241,7 @@ function render(styles: StyleEntry[], settings: SidebarSettings, themeKind: Them
 
 window.addEventListener('message', (event: MessageEvent<HostToSidebarMessage>) => {
 	if (event.data.type === 'init') {
-		render(event.data.styles, event.data.settings, event.data.themeKind);
+		render(event.data.styles, event.data.settings, event.data.sample);
 	}
 });
 

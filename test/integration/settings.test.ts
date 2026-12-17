@@ -37,7 +37,7 @@ suite('settings and views', () => {
 		await config().update('codeTheme', previous, vscode.ConfigurationTarget.Global);
 	});
 
-	test('contributes the outline and theme views into its own container', () => {
+	test('contributes only the settings and theme view into its own container', () => {
 		const extension = vscode.extensions.getExtension('t-shoot.markdown-live-preview-editor');
 		assert.ok(extension);
 		const views = extension.packageJSON.contributes.views as Record<
@@ -45,14 +45,13 @@ suite('settings and views', () => {
 			Array<{ id: string; type?: string }>
 		>;
 		const ids = (views.mdLivePreview ?? []).map((v) => v.id);
-		assert.ok(ids.includes('mdLivePreview.outline'), 'the outline view is not contributed');
-		assert.ok(ids.includes('mdLivePreview.styleManager'), 'the theme view is not contributed');
+		assert.deepStrictEqual(ids, ['mdLivePreview.styleManager']);
 	});
 
 	test('the outline view can be revealed', async () => {
 		// A view that throws on open is invisible in every other test, since
 		// nothing else instantiates its provider.
-		await vscode.commands.executeCommand('mdLivePreview.outline.focus');
+		await vscode.commands.executeCommand('mdLivePreview.explorerOutline.focus');
 	});
 
 	test('the CSS themes view can be revealed', async () => {

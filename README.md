@@ -45,7 +45,7 @@ Search runs against the **raw Markdown** — the text the file actually holds �
 Paste an image from your clipboard (e.g. a screenshot) or drag an image file onto the editor, and it's saved into an `assets/` folder next to the `.md` file, with a `![](assets/...)` link inserted at the cursor automatically. File names are generated to avoid collisions.
 
 ### Outline (heading list) view
-The Explorer's "Markdown Outline" view lists every heading (h1–h6) while a Markdown Live Preview tab is active. Click a heading to jump straight to it. The list follows the active document, including when switching editor groups, and updates as you edit. The original "Outline" view in the extension's activity bar sidebar remains available. (VS Code's built-in Outline panel doesn't support webview-based custom editors, so this extension ships its own.)
+The Explorer's "Markdown Outline" view lists every heading (h1–h6) while a Markdown Live Preview tab is active. Click a heading to jump straight to it. The list follows the active document, including when switching editor groups, and updates as you edit. The extension's activity bar sidebar contains settings and CSS themes. (VS Code's built-in Outline panel doesn't support webview-based custom editors, so this extension ships its own.)
 
 ### Syntax-highlighted code blocks
 Fenced code blocks (` ```python `, etc.) are colorized per-language via [Shiki](https://shiki.style/). An `auto` mode follows VS Code's color theme (light/dark), or you can pin a specific palette like GitHub's.
@@ -62,7 +62,7 @@ A table stays rendered while you work in it. Click a cell to place the text curs
 Clicking a rendered link follows it. A link to a `.md` file or any other file in the workspace is resolved against the document's own folder and opened in the editor, so links between notes work; `https:`, `mailto:` and other schemes are handed to the OS. If the target doesn't exist, you get a message naming the path.
 
 ### Sidebar CSS theme manager, live-synced while editing
-The "CSS Themes" view in the Primary Sidebar lets you register and switch between multiple CSS snippets that restyle the preview. Saving a CSS file hot-reloads any open preview.
+The "Settings & Themes" view in the Primary Sidebar lets you register and switch between multiple CSS snippets that restyle the preview. Saving a CSS file hot-reloads any open preview.
 
 ![Choosing a CSS theme from cards in the sidebar](media/screenshots/css-theme-sidebar.png)
 
@@ -84,8 +84,8 @@ Opening a card's edit (pencil) icon shows the CSS file and a sample live preview
 1. Open a `.md` file (it opens in the normal text editor by default).
 2. Click the toggle icon at the top right of the editor title bar to switch to Live Preview.
 3. Edit directly in the preview. Lines without the cursor show their styled rendering; the line with the cursor shows raw Markdown syntax.
-4. Enable a theme from the "CSS Themes" view in the Primary Sidebar if you like.
-5. Open "Markdown Outline" in the Explorer to jump between headings. The extension sidebar's "Outline" view also works.
+4. Enable a theme from the "Settings & Themes" view in the Primary Sidebar if you like.
+5. Open "Markdown Outline" in the Explorer to jump between headings.
 
 To always open `.md` files in Live Preview, change the `mdLivePreview.defaultEditor` setting to `livePreview`.
 
@@ -97,10 +97,12 @@ To always open `.md` files in Live Preview, change the `mdLivePreview.defaultEdi
 | `mdLivePreview.enabledStyles` | The list of currently enabled CSS snippet IDs (normally managed from the sidebar, not edited directly). |
 | `mdLivePreview.defaultEditor` | Controls whether `.md` files default to Markdown Live Preview (`prompt` = keep the normal editor and open Live Preview manually from the toolbar / `livePreview` = always use Live Preview / `default` = always use VS Code's normal text editor). |
 
+To show or hide Markdown source line numbers, use **Settings → Line numbers** in the **Settings & Themes** view.
+
 ## Known limitations
 
 - Code highlighting is limited to a curated set of major languages (JS/TS/Python/Java/C/C++/C#/Go/Rust/Ruby/PHP/HTML/CSS/JSON/YAML/Markdown/Bash/SQL/Kotlin/Swift, etc.). Other languages aren't colorized.
-- Table editing covers cell contents, plus adding a row or column. Other structural changes — removing rows and columns, reordering them, changing column alignment — are made in the raw Markdown, reached via the `</>` button.
+- Right-click a rendered table cell to delete its row or column. Use the `</>` button to edit the raw Markdown when reordering rows or columns or changing column alignment.
 - Pasting or dropping multiple images at once only inserts the first one.
 
 ## Feedback and bug reports
@@ -183,7 +185,7 @@ too much.
 6. Edit text in Live Preview and confirm the change is reflected on disk in `sample/sample.md` (or in the same file opened in a normal editor tab).
 7. Confirm `Ctrl+Z` undoes exactly one step and `Ctrl+Shift+Z` (or `Ctrl+Y`) redoes exactly one step (no multi-step jumps, no no-ops).
 8. Change `sample/sample.md` from outside (editing it in another tab, `git checkout`, etc.) and confirm Live Preview follows along without crashing or duplicating content.
-9. Open the "CSS Themes" view in the Primary Sidebar, enable the `GitHub-like` or `Obsidian-like` sample styles, and confirm the appearance changes. Confirm editing and saving a CSS file hot-reloads any open Live Preview.
+9. Open the "Settings & Themes" view in the Primary Sidebar, enable the `GitHub-like` or `Obsidian-like` sample styles, and confirm the appearance changes. Confirm editing and saving a CSS file hot-reloads any open Live Preview.
 10. Change the `mdLivePreview.defaultEditor` setting to `livePreview` and confirm `.md` files automatically open in Live Preview (and confirm reverting to `prompt` restores the original behavior).
 11. Restart VS Code, reopen `sample/sample.md` in Live Preview, and confirm state such as the enabled CSS theme persisted.
 12. Confirm the "動作確認用サンプル" section's h4–h6 headings render progressively smaller, same as the other heading levels.
@@ -191,7 +193,7 @@ too much.
 14. Confirm the "動作確認用サンプル" section's table directly under a bullet item (no blank line before it) renders as an actual table, not raw `|`-delimited text.
 14. Select some text and press `Ctrl+B` / `Ctrl+I`; confirm it toggles `**bold**` / `*italic*` on and back off. With no selection, confirm it inserts an empty pair with the cursor placed inside.
 15. Copy an image (e.g. a screenshot) and paste it into Live Preview; confirm an `assets/` folder is created beside the file, the image is saved into it, and `![](assets/...)` is inserted at the cursor. Try dragging an image file from a file explorer too.
-16. Open the "Outline" view in the Primary Sidebar and confirm it lists the document's headings. Click one and confirm the editor jumps to and scrolls to that heading. Switch between multiple Live Preview tabs and confirm the outline follows the active one. Add or remove a heading and confirm the list updates.
+16. Open "Markdown Outline" in the Explorer and confirm it lists the document's headings. Click one and confirm the editor jumps to and scrolls to that heading. Switch between multiple Live Preview tabs and confirm the outline follows the active one. Add or remove a heading and confirm the list updates.
 17. Click a table cell and confirm the text cursor appears. Move it between plain text and bold or links; only the touched element should reveal its Markdown. Press `Enter` and paste multiline text; confirm breaks are stored as `<br>` and the row stays intact. Use `Tab` to move, `Ctrl+Enter` to finish, and `Esc` to discard. After finishing, arrows navigate cells and Backspace/Delete leave the document unchanged. Check undo and redo both inside and outside the cell.
 18. Drag across several table cells and confirm the text highlights and copies, and that the table does not revert to `|` syntax. Then click around the table repeatedly — including its outer edge and the lines between rows — and confirm it never flips to raw source.
 19. Confirm the `</>` button above the table opens the raw Markdown, and that `</>` on a Mermaid diagram, on frontmatter, and above a code block (which reveals the ` ``` ` fence lines) does the same for each.
@@ -244,7 +246,7 @@ CodeMirror 6ベースのカスタムエディタです。見出し・強調・�
 クリップボードの画像(スクリーンショットなど)を貼り付けたり、画像ファイルをエディタにドラッグ&ドロップしたりすると、`.md`ファイルと同じ場所の`assets/`フォルダに保存され、カーソル位置に`![](assets/...)`が自動挿入されます。ファイル名は衝突を避けて自動生成されます。
 
 #### アウトライン(見出し一覧)ビュー
-アクティビティバーの専用「アウトライン」ビューに、開いているLive Previewの見出し(h1〜h6)が一覧表示されます。クリックすると該当の見出しへジャンプします。一覧はアクティブなタブに追従し、編集内容にあわせて更新されます。(VS Code標準のアウトラインパネルはWebviewベースのカスタムエディタに対応していないため、この拡張機能独自のビューとして実装しています。)
+エクスプローラーの「Markdown アウトライン」に、開いているLive Previewの見出し(h1〜h6)が一覧表示されます。見出しをクリックすると、画面上部に移動します。一覧はアクティブなタブに追従し、編集内容にあわせて更新されます。(VS Code標準のアウトラインパネルはWebviewベースのカスタムエディタに対応していないため、この拡張機能独自のビューとして実装しています。)
 
 #### シンタックスハイライト付きコードブロック
 フェンス付きコードブロック(` ```python `など)を[Shiki](https://shiki.style/)で言語ごとに色分け表示します。VS Codeのカラーテーマ(ライト/ダーク)に自動追従する`auto`モードのほか、GitHub配色などを個別に指定することもできます。
@@ -259,7 +261,7 @@ CodeMirror 6ベースのカスタムエディタです。見出し・強調・�
 描画されたリンクをクリックすると、そのリンク先を開きます。`.md`ファイルなど、ワークスペース内のファイルへのリンクは、その文書自身のフォルダを基準に解決してエディタで開くので、ノート同士のリンクがそのまま使えます。`https:`や`mailto:`などのスキーム付きのリンクはOSに渡します。リンク先が見つからない場合は、パスを添えたメッセージを表示します。
 
 #### サイドバーのCSSテーマ管理、編集中はプレビューと同期ハイライト
-プライマリサイドバーの「CSS Themes」ビューから、プレビューの見た目を変えるCSSスニペットを複数登録・切替できます。CSSファイルを保存すると、開いているプレビューにホットリロードされます。
+プライマリサイドバーの「設定とテーマ」ビューから、プレビューの見た目を変えるCSSスニペットを複数登録・切替できます。CSSファイルを保存すると、開いているプレビューにホットリロードされます。
 
 ![サイドバーからCSSテーマをカード形式で選択・切替](media/screenshots/css-theme-sidebar.png)
 
@@ -281,8 +283,8 @@ CodeMirror 6ベースのカスタムエディタです。見出し・強調・�
 1. `.md`ファイルを開く(既定では通常のテキストエディタで開きます)。
 2. エディタタイトルバー右上の切替アイコン(プレビューを開くボタン)をクリックし、Live Previewに切り替える。
 3. プレビュー上で直接編集する。カーソルが乗っていない行は装飾表示、カーソルが乗った行だけ生のMarkdown記法が見える。
-4. プライマリサイドバーの「CSS Themes」ビューから好みのテーマを有効化する。
-5. プライマリサイドバーの「アウトライン」ビューから見出し間をジャンプできる。
+4. プライマリサイドバーの「設定とテーマ」ビューから好みのテーマを有効化する。
+5. エクスプローラーの「Markdown アウトライン」から見出し間を移動できます。
 
 `.md`ファイルを常にLive Previewで開きたい場合は、設定`mdLivePreview.defaultEditor`を`livePreview`に変更してください。
 
@@ -294,10 +296,12 @@ CodeMirror 6ベースのカスタムエディタです。見出し・強調・�
 | `mdLivePreview.enabledStyles` | 現在有効なCSSスニペットのID一覧(サイドバーから操作するため、通常は直接編集不要)。 |
 | `mdLivePreview.defaultEditor` | `.md`ファイルの既定エディタを Markdown Live Preview にするかどうかを制御します(`prompt`=標準エディタのまま/`livePreview`=常にLive Preview/`default`=常に標準エディタ)。 |
 
+元のMarkdownの行番号は、「設定とテーマ」ビューの「設定 → 行番号」で表示・非表示を切り替えられます。
+
 ### 既知の制約
 
 - コードハイライトは主要な言語(JS/TS/Python/Java/C/C++/C#/Go/Rust/Ruby/PHP/HTML/CSS/JSON/YAML/Markdown/Bash/SQL/Kotlin/Swiftなど)に限定しています。対象外の言語は色分けされません。
-- テーブルの編集はセルの中身と、行・列の追加までです。行や列の削除・並べ替え、列揃えの変更といったそのほかの構造の変更は、`</>`ボタンから開く元のMarkdownで行います。
+- 表のセルを右クリックすると、行や列を削除できます。並べ替えや列揃えの変更は、`</>`ボタンで元のMarkdownを開いて行います。
 - 画像を複数同時に貼付・ドロップした場合、最初の1枚のみが挿入されます。
 
 ### フィードバック・不具合報告
@@ -372,7 +376,7 @@ npm run compile
 6. Live Preview側で文字を編集し、ディスク上の`sample/sample.md`(または同じファイルを別タブで開いた通常エディタ)に変更が反映されることを確認する。
 7. `Ctrl+Z`で1回分だけ戻り、`Ctrl+Shift+Z`(または`Ctrl+Y`)で1回分だけ進むことを確認する(多重に戻ったり、何も起きなかったりしないこと)。
 8. `sample/sample.md`を外部(別タブでの編集や`git checkout`など)から変更し、Live Previewがクラッシュ・内容の重複なく追従することを確認する。
-9. プライマリサイドバーの「CSS Themes」ビューを開き、`GitHub-like`や`Obsidian-like`のサンプルスタイルを有効化して見た目が変わることを確認する。CSSファイルを編集して保存すると、開いているLive Previewにホットリロードされることを確認する。
+9. プライマリサイドバーの「設定とテーマ」ビューを開き、`GitHub-like`や`Obsidian-like`のサンプルスタイルを有効化して見た目が変わることを確認する。CSSファイルを編集して保存すると、開いているLive Previewにホットリロードされることを確認する。
 10. 設定`mdLivePreview.defaultEditor`を`livePreview`に変更すると、`.md`ファイルを開いたときに自動でLive Previewが使われることを確認する(`prompt`に戻すと元の挙動に戻ることも確認する)。
 11. VS Codeを再起動して`sample/sample.md`を再度Live Previewで開き、有効化したCSSテーマなどの状態が保持されていることを確認する。
 12. 「動作確認用サンプル」の見出しレベル4〜6が、他の見出しと同様に段階的に小さく表示されることを確認する。
@@ -380,7 +384,7 @@ npm run compile
 14. 「動作確認用サンプル」の箇条書き直下(空行なし)のテーブルが、生の`|`区切りテキストのままではなく、実際の表として表示されることを確認する。
 14. 文字を選択して`Ctrl+B` / `Ctrl+I`を押し、`**太字**` / `*斜体*`のオン・オフが切り替わることを確認する。選択なしで押すと、空のマーカー対が挿入されカーソルが内側に置かれることを確認する。
 15. 画像(スクリーンショットなど)をコピーしてLive Previewに貼り付け、`assets/`フォルダが作成され画像が保存され、カーソル位置に`![](assets/...)`が挿入されることを確認する。ファイルエクスプローラーから画像ファイルをドラッグ&ドロップしても同様に動作することを確認する。
-16. プライマリサイドバーの「アウトライン」ビューを開き、見出し一覧が表示されることを確認する。クリックすると該当の見出しへジャンプ・スクロールすることを確認する。複数のLive Previewタブを切り替えると、アウトラインが追従することを確認する。見出しを追加・削除すると一覧が更新されることを確認する。
+16. エクスプローラーの「Markdown アウトライン」を開き、見出し一覧を確認する。見出しをクリックすると画面上部に移動することを確認する。複数のLive Previewタブを切り替えると、アウトラインが追従することを確認する。見出しを追加・削除すると一覧が更新されることを確認する。
 17. テーブルのセルをクリックし、文字カーソルが入ることを確認する。本文と太字・リンクの間を移動し、触れた部分だけ記号が表示されることを確認する。`Enter`と複数行の貼り付けで改行し、元のMarkdownには`<br>`が入り、表の行が壊れないことを確認する。`Tab`で移動、`Ctrl+Enter`で確定、`Esc`で取り消す。確定後は矢印キーでセルを移動でき、Backspace/Deleteで本文が変わらないことを確認する。セル内と本文の両方で取り消し・やり直しを試す。
 18. テーブルのセルをまたいでドラッグし、文字が選択できてコピーできること、そのとき表が`|`記法に戻らないことを確認する。続けてテーブルの外周や行間の線を含めて何度もクリックし、生のソース表示に切り替わらないことを確認する。
 19. テーブル上部の`</>`ボタンで元のMarkdownが開くことを確認する。Mermaid・フロントマター・コードブロック(` ``` `の囲み行が現れる)でも同様に動作することを確認する。

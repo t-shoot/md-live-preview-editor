@@ -149,19 +149,22 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 	const styleStore = new StyleStore(context);
 	await styleStore.initialize();
 
-	const { disposable: providerDisposable, provider } = MarkdownLivePreviewProvider.register(context, () =>
-		styleStore.getCombinedCssSync(),
+	const { disposable: providerDisposable, provider } = MarkdownLivePreviewProvider.register(
+		context,
+		() => styleStore.getCombinedCssSync(),
+		() => styleStore.getLineNumbers(),
 	);
-	context.subscriptions.push(providerDisposable);
-	context.subscriptions.push(styleStore.onDidChange(() => provider.broadcastCssChanged()));
+	context.subscriptions.push(
+		providerDisposable,
+		styleStore.onDidChange(() => provider.broadcastCssChanged()),
+		styleStore.onDidChangeLineNumbers(() => provider.broadcastLineNumbersChanged()),
+	);
 
 	const styleManagerProvider = new StyleManagerViewProvider(context, styleStore);
 	context.subscriptions.push(
 		vscode.window.registerWebviewViewProvider(StyleManagerViewProvider.viewType, styleManagerProvider),
 	);
 
-	const outlineProvider = new OutlineViewProvider(context, provider);
-	context.subscriptions.push(vscode.window.registerWebviewViewProvider(OutlineViewProvider.viewType, outlineProvider));
 	const explorerOutlineProvider = new OutlineViewProvider(context, provider);
 	context.subscriptions.push(
 		vscode.window.registerWebviewViewProvider(OutlineViewProvider.explorerViewType, explorerOutlineProvider),

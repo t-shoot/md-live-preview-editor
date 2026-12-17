@@ -1,7 +1,7 @@
 {
   "view.outline": "アウトライン",
   "view.explorerOutline": "Markdown アウトライン",
-  "view.styleManager": "CSSテーマ",
+  "view.styleManager": "設定とテーマ",
   "command.openWithLivePreview": "ライブプレビューで開く",
   "command.openWithSource": "ソースを開く",
   "command.newStyle": "新しいCSSスタイル",
@@ -11,7 +11,7 @@
   "config.codeTheme.lightPlus": "VS Code 標準のライトテーマ（Light+）の配色。",
   "config.codeTheme.githubDark": "GitHub ダークの配色。",
   "config.codeTheme.githubLight": "GitHub ライトの配色。",
-  "config.enabledStyles": "ライブプレビューに適用する CSS テーマ。サイドバーの「CSSテーマ」から排他的に1つ選択します（グローバル設定）。",
+  "config.enabledStyles": "ライブプレビューに適用する CSS テーマ。サイドバーの「設定とテーマ」から1つ選びます（すべてのワークスペースに適用）。",
   "config.defaultEditor": ".md ファイルの既定エディタを Markdown Live Preview にするかどうかを制御します。",
   "config.defaultEditor.prompt": "通常のテキストエディタを既定にし、ライブプレビューはツールバーのボタンから手動で開きます。",
   "config.defaultEditor.livePreview": ".md ファイルを常に Markdown Live Preview で開きます。",

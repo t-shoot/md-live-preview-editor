@@ -2,7 +2,7 @@ import { EditorView, WidgetType } from '@codemirror/view';
 import { wrapBlockWidget } from './blockWidgetWrap';
 import { loadMermaidModule, type MermaidApi } from './mermaidLoader';
 import { createCodeModeButton } from './codeModeButton';
-import { setControlIcon, type ControlIcon } from './controlIcons';
+import { setControlIcon, type ControlIcon } from '../shared/controlIcons';
 import { setBlockRevealed } from './cmUtils';
 import { t } from '../shared/i18n';
 

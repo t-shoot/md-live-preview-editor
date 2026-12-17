@@ -3,6 +3,7 @@ import type { StyleEntry } from '../shared/messages';
 
 const CONFIG_SECTION = 'mdLivePreview';
 const ENABLED_STYLES_KEY = 'enabledStyles';
+const LINE_NUMBERS_KEY = 'mdLivePreview.lineNumbers';
 
 // Bumped whenever the bundled sample set changes; drives a one-time (re)seed so
 // existing installs pick up new templates without re-creating ones the user
@@ -61,8 +62,21 @@ export class StyleStore {
 	private cachedCss = '';
 	private readonly onDidChangeEmitter = new vscode.EventEmitter<void>();
 	readonly onDidChange = this.onDidChangeEmitter.event;
+	private readonly lineNumbersChanged = new vscode.EventEmitter<void>();
+	readonly onDidChangeLineNumbers = this.lineNumbersChanged.event;
 
-	constructor(private readonly context: vscode.ExtensionContext) {}
+	constructor(private readonly context: vscode.ExtensionContext) {
+		context.subscriptions.push(this.lineNumbersChanged);
+	}
+
+	getLineNumbers(): boolean {
+		return this.context.globalState.get(LINE_NUMBERS_KEY, true);
+	}
+
+	async setLineNumbers(enabled: boolean): Promise<void> {
+		await this.context.globalState.update(LINE_NUMBERS_KEY, enabled);
+		this.lineNumbersChanged.fire();
+	}
 
 	private get stylesUri(): vscode.Uri {
 		return vscode.Uri.joinPath(this.context.globalStorageUri, 'styles');

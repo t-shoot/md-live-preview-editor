@@ -64,7 +64,7 @@ suite('extension', () => {
 		}
 	});
 
-	test('makes the live-preview outline available in Explorer and the extension sidebar', () => {
+	test('makes the live-preview outline available only in Explorer', () => {
 		const extension = vscode.extensions.getExtension(EXTENSION_ID);
 		assert.ok(extension);
 		const views = extension.packageJSON.contributes.views;
@@ -72,7 +72,7 @@ suite('extension', () => {
 		assert.ok(outline, 'Explorer has no Markdown outline');
 		assert.strictEqual(outline.type, 'webview');
 		assert.strictEqual(outline.when, 'activeCustomEditorId == mdLivePreview.editor');
-		assert.ok(views.mdLivePreview.some((view: { id: string }) => view.id === 'mdLivePreview.outline'));
+		assert.ok(!views.mdLivePreview.some((view: { id: string }) => view.id === 'mdLivePreview.outline'));
 	});
 
 	test('resolves every manifest placeholder', async () => {

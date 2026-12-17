@@ -1,7 +1,7 @@
 import { EditorView, WidgetType } from '@codemirror/view';
 import { wrapBlockWidget } from './blockWidgetWrap';
 import { createCodeModeButton } from './codeModeButton';
-import { setControlIcon, type ControlIcon } from './controlIcons';
+import { setControlIcon, type ControlIcon } from '../shared/controlIcons';
 import { setBlockRevealed } from './cmUtils';
 import {
 	renderParsedDiagram,

@@ -1,7 +1,7 @@
 import type { EditorView } from '@codemirror/view';
 import { blockRevealChanged } from './cmUtils';
 import { t } from '../shared/i18n';
-import { setControlIcon } from './controlIcons';
+import { setControlIcon } from '../shared/controlIcons';
 
 /**
  * The "show me the source" control shared by every rendered "図" block
